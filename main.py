@@ -76,6 +76,97 @@ def run_amdl(url, say, client, channel_id, ts):
             text=f"An unexpected error occurred: {e}"
         )
 
+import urllib.request
+import urllib.parse
+import json
+
+def perform_search(query, say):
+    try:
+        url = f"https://itunes.apple.com/search?term={urllib.parse.quote(query)}&limit=10"
+        with urllib.request.urlopen(url) as response:
+            data = json.loads(response.read().decode())
+        
+        results = data.get("results", [])
+        if not results:
+            say(f"No results found for '{query}'.")
+            return
+            
+        options = []
+        for item in results:
+            # Prefer album names, fallback to track name
+            name = item.get("collectionName") or item.get("trackName") or "Unknown"
+            artist = item.get("artistName", "Unknown")
+            # Prefer trackViewUrl, fallback to collectionViewUrl
+            item_url = item.get("trackViewUrl") or item.get("collectionViewUrl")
+            
+            if item_url and len(options) < 10:
+                text = f"{name} - {artist}"
+                # Slack block text limit is 75 chars for select options
+                if len(text) > 75:
+                    text = text[:72] + "..."
+                options.append({
+                    "text": {
+                        "type": "plain_text",
+                        "text": text
+                    },
+                    "value": item_url
+                })
+                
+        if not options:
+            say("Could not find any downloadable links for that query.")
+            return
+
+        blocks = [
+            {
+                "type": "section",
+                "text": {
+                    "type": "mrkdwn",
+                    "text": f"Found results for *{query}*. Please select one to download:"
+                }
+            },
+            {
+                "type": "actions",
+                "elements": [
+                    {
+                        "type": "static_select",
+                        "placeholder": {
+                            "type": "plain_text",
+                            "text": "Select an item",
+                        },
+                        "options": options,
+                        "action_id": "select_search_result"
+                    }
+                ]
+            }
+        ]
+        say(blocks=blocks, text="Search results")
+    except Exception as e:
+        logger.error(f"Search error: {e}")
+        say(f"Error performing search: {e}")
+
+@app.action("select_search_result")
+def handle_search_selection(ack, body, say, client):
+    ack()
+    
+    # Extract the selected URL
+    action = body["actions"][0]
+    url = action["selected_option"]["value"]
+    
+    # Remove the interactive blocks and replace with downloading text
+    channel_id = body["container"]["channel_id"]
+    message_ts = body["container"]["message_ts"]
+    
+    client.chat_update(
+        channel=channel_id,
+        ts=message_ts,
+        text="Starting download... [ 0% ]",
+        blocks=[]  # Clear blocks
+    )
+    
+    # Start download
+    thread = threading.Thread(target=run_amdl, args=(url, say, client, channel_id, message_ts))
+    thread.start()
+
 @app.event("app_mention")
 def handle_app_mentions(body, say, logger, client):
     event = body.get("event", {})
@@ -83,11 +174,11 @@ def handle_app_mentions(body, say, logger, client):
     channel = event.get("channel")
     logger.info(f"Received mention with text: {text}")
 
-    # Look for "download <url>" pattern
-    match = re.search(r"download\s+<?(https?://[^\s>]+)>?", text, re.IGNORECASE)
+    download_match = re.search(r"download\s+<?(https?://[^\s>]+)>?", text, re.IGNORECASE)
+    search_match = re.search(r"search\s+(.+)", text, re.IGNORECASE)
     
-    if match:
-        url = match.group(1)
+    if download_match:
+        url = download_match.group(1)
         response = say("Starting download... [ 0% ]")
         message_ts = response["ts"]
         channel_id = response["channel"]
@@ -95,8 +186,13 @@ def handle_app_mentions(body, say, logger, client):
         # Start download in a background thread so we don't block the event loop
         thread = threading.Thread(target=run_amdl, args=(url, say, client, channel_id, message_ts))
         thread.start()
+    elif search_match:
+        query = search_match.group(1).strip()
+        # Clean up < > brackets if slack auto-linked anything in the query
+        query = re.sub(r'<[^>]+>|@MusicBot', '', query).strip()
+        perform_search(query, say)
     else:
-        say("Hi there! I didn't recognize that command. Try `@MusicBot download <apple-music-url>`")
+        say("Hi there! I didn't recognize that command. Try `@MusicBot download <url>` or `@MusicBot search <query>`")
 
 if __name__ == "__main__":
     # Initialize SocketModeHandler with the app-level token

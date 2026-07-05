@@ -64,6 +64,56 @@ def test_handle_app_mentions_valid_url():
             # Verify that client.chat_update was called at least once
             assert client_mock.chat_update.called
 
+def test_handle_app_mentions_search_command():
+    """Test that the bot correctly routes a search command."""
+    from main import handle_app_mentions
+    body = {
+        "event": {
+            "text": "<@U123> search Daft Punk",
+            "channel": "C123"
+        }
+    }
+    say_mock = mock.MagicMock()
+    logger_mock = mock.MagicMock()
+    client_mock = mock.MagicMock()
+    
+    with mock.patch("main.perform_search") as mock_search:
+        handle_app_mentions(body, say_mock, logger_mock, client_mock)
+        mock_search.assert_called_once_with("Daft Punk", say_mock)
+
+def test_handle_search_selection():
+    """Test that the action handler triggers a download."""
+    from main import handle_search_selection
+    
+    body = {
+        "actions": [{
+            "selected_option": {"value": "https://music.apple.com/test"}
+        }],
+        "container": {
+            "channel_id": "C123",
+            "message_ts": "1234.5678"
+        }
+    }
+    ack_mock = mock.MagicMock()
+    say_mock = mock.MagicMock()
+    client_mock = mock.MagicMock()
+    
+    with mock.patch("main.threading.Thread") as mock_thread_class:
+        mock_thread_instance = mock.MagicMock()
+        mock_thread_class.return_value = mock_thread_instance
+        
+        handle_search_selection(ack_mock, body, say_mock, client_mock)
+        
+        ack_mock.assert_called_once()
+        client_mock.chat_update.assert_called_once_with(
+            channel="C123",
+            ts="1234.5678",
+            text="Starting download... [ 0% ]",
+            blocks=[]
+        )
+        mock_thread_class.assert_called_once()
+        mock_thread_instance.start.assert_called_once()
+
 def test_handle_app_mentions_invalid_command():
     """Test that the bot correctly handles an invalid command."""
     from main import handle_app_mentions
@@ -81,4 +131,4 @@ def test_handle_app_mentions_invalid_command():
     handle_app_mentions(body, say_mock, logger_mock, client_mock)
     
     # Verify say was called with error message
-    say_mock.assert_called_once_with("Hi there! I didn't recognize that command. Try `@MusicBot download <apple-music-url>`")
+    say_mock.assert_called_once_with("Hi there! I didn't recognize that command. Try `@MusicBot download <url>` or `@MusicBot search <query>`")
