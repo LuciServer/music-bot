@@ -31,6 +31,18 @@ A Slack bot that allows users to seamlessly search and download tracks and album
    cp .env.example .env
    ```
 
+### Environment Variables
+
+The bot is highly configurable via the `.env` file. Only the Slack tokens are strictly required.
+
+| Variable | Description | Default |
+|----------|-------------|---------|
+| `SLACK_APP_TOKEN` | App-Level Token (`xapp-...`) used for Socket Mode. | **Required** |
+| `SLACK_BOT_TOKEN` | Bot User OAuth Token (`xoxb-...`) used to call Slack web APIs. | **Required** |
+| `LOG_LEVEL` | Logging verbosity (e.g., `INFO`, `DEBUG`). | `INFO` |
+| `SEARCH_RESULT_LIMIT` | Max number of items returned in the Slack search dropdown menu. | `10` |
+| `AMDL_EXECUTABLE_PATH` | Absolute path to the `amdl` binary. Overrides the automatic PATH search. | Auto-detected |
+
 3. **Install Dependencies (Development):**
    You can run the bot directly during development using `uv`:
    ```bash

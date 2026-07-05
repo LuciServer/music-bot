@@ -8,12 +8,14 @@ from dotenv import load_dotenv
 from slack_bolt import App
 from slack_bolt.adapter.socket_mode import SocketModeHandler
 
-# Configure logging
-logging.basicConfig(level=logging.INFO)
-logger = logging.getLogger(__name__)
-
-# Load environment variables
+# Load environment variables first
+from dotenv import load_dotenv
 load_dotenv()
+
+# Configure logging dynamically
+log_level = (os.environ.get("LOG_LEVEL") or "INFO").upper()
+logging.basicConfig(level=getattr(logging, log_level, logging.INFO))
+logger = logging.getLogger(__name__)
 
 # Initialize the app with the bot token
 app = App(token=os.environ.get("SLACK_BOT_TOKEN"))
@@ -24,7 +26,12 @@ def run_amdl(url, say, client, channel_id, ts):
     try:
         import shutil
         import os
-        amdl_path = shutil.which("amdl") or os.path.expanduser("~/.local/bin/amdl")
+        
+        amdl_env_path = os.environ.get("AMDL_EXECUTABLE_PATH")
+        if amdl_env_path:
+            amdl_path = amdl_env_path
+        else:
+            amdl_path = shutil.which("amdl") or os.path.expanduser("~/.local/bin/amdl")
         
         # Run amdl asynchronously, stream stdout
         process = subprocess.Popen(
@@ -115,7 +122,8 @@ import json
 
 def perform_search(query, say):
     try:
-        url = f"https://itunes.apple.com/search?term={urllib.parse.quote(query)}&limit=10&media=music"
+        search_limit = int(os.environ.get("SEARCH_RESULT_LIMIT") or 10)
+        url = f"https://itunes.apple.com/search?term={urllib.parse.quote(query)}&limit={search_limit}&media=music"
         with urllib.request.urlopen(url) as response:
             data = json.loads(response.read().decode())
         
@@ -134,7 +142,7 @@ def perform_search(query, say):
             # Prefer trackViewUrl, fallback to collectionViewUrl
             item_url = item.get("trackViewUrl") or item.get("collectionViewUrl")
             
-            if item_url and len(options) < 10:
+            if item_url and len(options) < search_limit:
                 text = f"{name} - {artist}"
                 # Slack block text limit is 75 chars for select options
                 if len(text) > 75:
