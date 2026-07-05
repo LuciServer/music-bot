@@ -1,19 +1,19 @@
 # Slack Apple Music Downloader Bot
 
-A dedicated Slack bot that automates the downloading of Apple Music tracks, albums, or playlists using the `amdl` (Apple Music Downloader) backend. The bot acts as a bridge between Slack users and the local `amdl` binary on the server.
+A Slack bot that allows users to seamlessly search and download tracks and albums from Apple Music directly via Slack mentions. It streams live download progress back to Slack!
 
 ## Features
-
-- **Direct Downloads:** Provide an Apple Music URL to start downloading immediately.
-- **Search:** Search for music directly within Slack and select interactive results.
-- **Live Progress:** View real-time download progress directly in the Slack message.
-- **Asynchronous Execution:** Handles multiple downloads smoothly in the background.
+- **Search**: Interactive Slack Block Kit menu powered by the iTunes API (`@MusicBot search Daft Punk`). It includes built-in deduplication for clean results.
+- **Download**: Parses Apple Music URLs and initiates background downloads (`@MusicBot download <url>`).
+- **Live Progress**: Replaces the Slack message with an active, real-time downloading progress bar. It dynamically updates states (e.g., Downloading, Decrypting, Muxing).
+- **Graceful Error Handling**: Instantly detects backend errors (e.g., Invalid CKC, Unavailable tracks) and outputs truncated error logs to Slack, avoiding API rate limits.
 
 ## Prerequisites
 
-- **Python:** 3.9 or higher
-- **Backend Downloader:** The Go-based `apple-music-downloader` binary must be installed and configured for the `lucikritz` user.
-- **Slack App Tokens:** 
+- **Python**: 3.9 or higher.
+- **Package Manager**: [uv](https://docs.astral.sh/uv/) for fast dependency management.
+- **Backend Downloader**: The `amdl` binary must be installed and configured in your path (e.g. `~/.local/bin/amdl`).
+- **Slack App Tokens**: 
   - An App-Level Token (`xapp-...`) with `connections:write` (Socket Mode).
   - A Bot Token (`xoxb-...`) with `chat:write` and `app_mentions:read` scopes.
 
@@ -25,42 +25,31 @@ A dedicated Slack bot that automates the downloading of Apple Music tracks, albu
    cd music-bot
    ```
 
-2. **Set up the virtual environment:**
+2. **Configure Environment Variables:**
+   Copy the example environment file and fill in your Slack App tokens:
    ```bash
-   uv venv
-   source .venv/bin/activate
-   uv pip install -r requirements.txt
+   cp .env.example .env
    ```
 
-3. **Configure Environment Variables:**
-   Create a `.env` file in the root directory:
-   ```env
-   SLACK_APP_TOKEN=xapp-...
-   SLACK_BOT_TOKEN=xoxb-...
-   ```
-
-4. **Systemd Service Setup:**
-   The bot is designed to run as a background service under the `lucikritz` user to access the user's `amdl` configuration.
-   Create a systemd service file (e.g., `/etc/systemd/system/musicbot.service`):
-   ```ini
-   [Unit]
-   Description=Slack Music Bot
-   After=network.target
-
-   [Service]
-   User=lucikritz
-   WorkingDirectory=/opt/musicbot
-   ExecStart=/opt/musicbot/.venv/bin/python main.py
-   Restart=always
-
-   [Install]
-   WantedBy=multi-user.target
-   ```
-   Enable and start the service:
+3. **Install Dependencies (Development):**
+   You can run the bot directly during development using `uv`:
    ```bash
-   sudo systemctl enable musicbot
-   sudo systemctl start musicbot
+   uv run main.py
    ```
+
+## Production Deployment (Systemd)
+
+We provide a convenient bash script to automatically configure and start the bot as an independent background service on Linux using Systemd.
+
+1. Run the installation script as root:
+   ```bash
+   sudo ./install.sh
+   ```
+
+2. The bot is now running in the background! You can manage it with:
+   - **Check Status**: `sudo systemctl status music-bot`
+   - **View Live Logs**: `sudo journalctl -fu music-bot`
+   - **Stop Service**: `sudo systemctl stop music-bot`
 
 ## Usage
 
@@ -70,5 +59,3 @@ Tag the bot in any channel it has been invited to:
   `@MusicBot download https://music.apple.com/...`
 - **To search for music:**
   `@MusicBot search <query>`
-
-Files will be downloaded to the shared network storage (`/mnt/SharedMusic`).
