@@ -19,13 +19,21 @@ def test_handle_app_mentions_valid_url():
     
     body = {
         "event": {
-            "text": "<@U123> download https://music.apple.com/us/album/test/123"
+            "text": "<@U123> download https://music.apple.com/us/album/test/123",
+            "channel": "C123"
         }
     }
     say_mock = mock.MagicMock()
+    say_mock.return_value = {"ts": "1234.5678", "channel": "C123"}
     logger_mock = mock.MagicMock()
+    client_mock = mock.MagicMock()
     
-    with mock.patch("main.subprocess.run") as mock_run:
+    with mock.patch("main.subprocess.Popen") as mock_popen:
+        mock_process = mock.MagicMock()
+        mock_process.stdout.readline.side_effect = ["Starting 0%\n", "Progress 50%\n", "Done 100%\n", ""]
+        mock_process.wait.return_value = 0
+        mock_popen.return_value = mock_process
+        
         # Mock thread to run synchronously for test
         with mock.patch("main.threading.Thread") as mock_thread_class:
             mock_thread_instance = mock.MagicMock()
@@ -39,18 +47,22 @@ def test_handle_app_mentions_valid_url():
             
             mock_thread_instance.start = start_thread
             
-            handle_app_mentions(body, say_mock, logger_mock)
+            handle_app_mentions(body, say_mock, logger_mock, client_mock)
             
             # Verify say was called with starting message
-            say_mock.assert_any_call("Starting download...")
+            say_mock.assert_any_call("Starting download... [ 0% ]")
             
             # Verify subprocess was called with correct args
-            mock_run.assert_called_once_with(
+            mock_popen.assert_called_once_with(
                 ["amdl", "https://music.apple.com/us/album/test/123"],
-                capture_output=True,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.STDOUT,
                 text=True,
-                check=True
+                bufsize=1
             )
+            
+            # Verify that client.chat_update was called at least once
+            assert client_mock.chat_update.called
 
 def test_handle_app_mentions_invalid_command():
     """Test that the bot correctly handles an invalid command."""
@@ -58,13 +70,15 @@ def test_handle_app_mentions_invalid_command():
     
     body = {
         "event": {
-            "text": "<@U123> hello"
+            "text": "<@U123> hello",
+            "channel": "C123"
         }
     }
     say_mock = mock.MagicMock()
     logger_mock = mock.MagicMock()
+    client_mock = mock.MagicMock()
     
-    handle_app_mentions(body, say_mock, logger_mock)
+    handle_app_mentions(body, say_mock, logger_mock, client_mock)
     
     # Verify say was called with error message
     say_mock.assert_called_once_with("Hi there! I didn't recognize that command. Try `@MusicBot download <apple-music-url>`")

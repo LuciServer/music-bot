@@ -18,25 +18,69 @@ load_dotenv()
 # Initialize the app with the bot token
 app = App(token=os.environ.get("SLACK_BOT_TOKEN"))
 
-def run_amdl(url, say):
+import time
+
+def run_amdl(url, say, client, channel_id, ts):
     try:
-        # Run amdl asynchronously
-        process = subprocess.run(
+        # Run amdl asynchronously, stream stdout
+        process = subprocess.Popen(
             ["amdl", url],
-            capture_output=True,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
             text=True,
-            check=True
+            bufsize=1
         )
-        say(f"Download complete! Files are available in the shared Music folder.\nOutput:\n```{process.stdout}```")
-    except subprocess.CalledProcessError as e:
-        say(f"Error during download:\n```{e.stderr}```")
+        
+        last_update_time = time.time()
+        output_buffer = []
+        last_progress = -1
+        
+        for line in iter(process.stdout.readline, ''):
+            output_buffer.append(line)
+            
+            # Try to extract progress, e.g., "55%"
+            match = re.search(r'(\d+)%', line)
+            if match:
+                progress = int(match.group(1))
+                now = time.time()
+                if progress != last_progress and (now - last_update_time > 2.0):
+                    client.chat_update(
+                        channel=channel_id,
+                        ts=ts,
+                        text=f"Starting download... [ {progress}% ]"
+                    )
+                    last_update_time = now
+                    last_progress = progress
+                    
+        process.stdout.close()
+        return_code = process.wait()
+        
+        full_output = "".join(output_buffer)
+        
+        if return_code == 0:
+            client.chat_update(
+                channel=channel_id,
+                ts=ts,
+                text=f"Download complete! Files are available in the shared Music folder.\nOutput:\n```{full_output}```"
+            )
+        else:
+            client.chat_update(
+                channel=channel_id,
+                ts=ts,
+                text=f"Error during download:\n```{full_output}```"
+            )
     except Exception as e:
-        say(f"An unexpected error occurred: {e}")
+        client.chat_update(
+            channel=channel_id,
+            ts=ts,
+            text=f"An unexpected error occurred: {e}"
+        )
 
 @app.event("app_mention")
-def handle_app_mentions(body, say, logger):
+def handle_app_mentions(body, say, logger, client):
     event = body.get("event", {})
     text = event.get("text", "")
+    channel = event.get("channel")
     logger.info(f"Received mention with text: {text}")
 
     # Look for "download <url>" pattern
@@ -44,9 +88,12 @@ def handle_app_mentions(body, say, logger):
     
     if match:
         url = match.group(1)
-        say("Starting download...")
+        response = say("Starting download... [ 0% ]")
+        message_ts = response["ts"]
+        channel_id = response["channel"]
+        
         # Start download in a background thread so we don't block the event loop
-        thread = threading.Thread(target=run_amdl, args=(url, say))
+        thread = threading.Thread(target=run_amdl, args=(url, say, client, channel_id, message_ts))
         thread.start()
     else:
         say("Hi there! I didn't recognize that command. Try `@MusicBot download <apple-music-url>`")
