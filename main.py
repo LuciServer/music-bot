@@ -22,9 +22,13 @@ import time
 
 def run_amdl(url, say, client, channel_id, ts):
     try:
+        import shutil
+        import os
+        amdl_path = shutil.which("amdl") or os.path.expanduser("~/.local/bin/amdl")
+        
         # Run amdl asynchronously, stream stdout
         process = subprocess.Popen(
-            ["amdl", url],
+            [amdl_path, url],
             stdout=subprocess.PIPE,
             stderr=subprocess.STDOUT,
             text=True,
@@ -34,21 +38,47 @@ def run_amdl(url, say, client, channel_id, ts):
         last_update_time = time.time()
         output_buffer = []
         last_progress = -1
+        current_state = "Starting..."
         
         for line in iter(process.stdout.readline, ''):
             output_buffer.append(line)
+            lower_line = line.lower()
             
+            # Update state based on keywords
+            if "downloading" in lower_line:
+                current_state = "Downloading"
+            elif "decrypting" in lower_line:
+                current_state = "Decrypting"
+            elif "muxing" in lower_line or "merging" in lower_line:
+                current_state = "Muxing"
+            
+            # Catch critical amdl errors that cause it to hang
+            if "unavailable" in lower_line or "exception:" in lower_line or "invalid ckc" in lower_line:
+                process.kill()
+                try:
+                    client.chat_update(
+                        channel=channel_id,
+                        ts=ts,
+                        text=f"❌ Download failed! (Bot caught a fatal error)\nReason: `{line.strip()}`"
+                    )
+                except Exception:
+                    pass
+                return
+                
             # Try to extract progress, e.g., "55%"
             match = re.search(r'(\d+)%', line)
             if match:
                 progress = int(match.group(1))
                 now = time.time()
                 if progress != last_progress and (now - last_update_time > 2.0):
-                    client.chat_update(
-                        channel=channel_id,
-                        ts=ts,
-                        text=f"Starting download... [ {progress}% ]"
-                    )
+                    try:
+                        client.chat_update(
+                            channel=channel_id,
+                            ts=ts,
+                            text=f"{current_state}... [ {progress}% ]"
+                        )
+                    except Exception:
+                        pass # Ignore intermittent network/rate limit errors
                     last_update_time = now
                     last_progress = progress
                     
@@ -56,24 +86,27 @@ def run_amdl(url, say, client, channel_id, ts):
         return_code = process.wait()
         
         full_output = "".join(output_buffer)
-        
-        if return_code == 0:
+        # Truncate to avoid Slack's 4000 character limit
+        if len(full_output) > 2500:
+            full_output = "...(truncated)...\n" + full_output[-2500:]
+            
+        if return_code == 0 and "Errors: 0" in full_output:
             client.chat_update(
                 channel=channel_id,
                 ts=ts,
-                text=f"Download complete! Files are available in the shared Music folder.\nOutput:\n```{full_output}```"
+                text=f"✅ Download complete! Files are available in the shared Music folder."
             )
         else:
             client.chat_update(
                 channel=channel_id,
                 ts=ts,
-                text=f"Error during download:\n```{full_output}```"
+                text=f"❌ Download failed!\nOutput:\n```{full_output}```"
             )
     except Exception as e:
         client.chat_update(
             channel=channel_id,
             ts=ts,
-            text=f"An unexpected error occurred: {e}"
+            text=f"An unexpected error occurred: {str(e)[:500]}"
         )
 
 import urllib.request
@@ -82,7 +115,7 @@ import json
 
 def perform_search(query, say):
     try:
-        url = f"https://itunes.apple.com/search?term={urllib.parse.quote(query)}&limit=10"
+        url = f"https://itunes.apple.com/search?term={urllib.parse.quote(query)}&limit=10&media=music"
         with urllib.request.urlopen(url) as response:
             data = json.loads(response.read().decode())
         
@@ -92,6 +125,8 @@ def perform_search(query, say):
             return
             
         options = []
+        seen_texts = set()
+        
         for item in results:
             # Prefer album names, fallback to track name
             name = item.get("collectionName") or item.get("trackName") or "Unknown"
@@ -104,13 +139,16 @@ def perform_search(query, say):
                 # Slack block text limit is 75 chars for select options
                 if len(text) > 75:
                     text = text[:72] + "..."
-                options.append({
-                    "text": {
-                        "type": "plain_text",
-                        "text": text
-                    },
-                    "value": item_url
-                })
+                    
+                if text not in seen_texts:
+                    seen_texts.add(text)
+                    options.append({
+                        "text": {
+                            "type": "plain_text",
+                            "text": text
+                        },
+                        "value": item_url
+                    })
                 
         if not options:
             say("Could not find any downloadable links for that query.")
@@ -168,11 +206,17 @@ def handle_search_selection(ack, body, say, client):
     thread.start()
 
 @app.event("app_mention")
+@app.event("message")
 def handle_app_mentions(body, say, logger, client):
     event = body.get("event", {})
     text = event.get("text", "")
     channel = event.get("channel")
-    logger.info(f"Received mention with text: {text}")
+    
+    # Ignore message edit/delete events or bot's own messages
+    if event.get("subtype") or event.get("bot_id"):
+        return
+        
+    logger.info(f"Received message with text: {text}")
 
     download_match = re.search(r"download\s+<?(https?://[^\s>]+)>?", text, re.IGNORECASE)
     search_match = re.search(r"search\s+(.+)", text, re.IGNORECASE)
