@@ -27,9 +27,9 @@ A dedicated Slack bot that automates the downloading of Apple Music tracks, albu
 
 2. **Set up the virtual environment:**
    ```bash
-   python3 -m venv venv
-   source venv/bin/activate
-   pip install -r requirements.txt
+   uv venv
+   source .venv/bin/activate
+   uv pip install -r requirements.txt
    ```
 
 3. **Configure Environment Variables:**
@@ -50,7 +50,7 @@ A dedicated Slack bot that automates the downloading of Apple Music tracks, albu
    [Service]
    User=lucikritz
    WorkingDirectory=/opt/musicbot
-   ExecStart=/opt/musicbot/venv/bin/python main.py
+   ExecStart=/opt/musicbot/.venv/bin/python main.py
    Restart=always
 
    [Install]
