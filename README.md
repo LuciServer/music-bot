@@ -6,13 +6,13 @@ A Slack bot that allows users to seamlessly search and download tracks and album
 - **Search**: Interactive Slack Block Kit menu powered by the iTunes API (`@MusicBot search Daft Punk`). It includes built-in deduplication for clean results.
 - **Download**: Parses Apple Music URLs and initiates background downloads (`@MusicBot download <url>`).
 - **Live Progress**: Replaces the Slack message with an active, real-time downloading progress bar. It dynamically updates states (e.g., Downloading, Decrypting, Muxing).
-- **Graceful Error Handling**: Instantly detects backend errors (e.g., Invalid CKC, Unavailable tracks) and outputs truncated error logs to Slack, avoiding API rate limits.
+- **Graceful Error Handling**: Reports failed tracks and backend errors from hiro's JSON result to Slack, avoiding API rate limits.
 
 ## Prerequisites
 
-- **Python**: 3.9 or higher.
+- **Python**: 3.10 or higher.
 - **Package Manager**: [uv](https://docs.astral.sh/uv/) for fast dependency management.
-- **Backend Downloader**: The `amdl` binary must be installed and configured in your path (e.g. `~/.local/bin/amdl`).
+- **Backend Downloader**: [Hiro](https://github.com/SyngUp/Hiro) installed and logged in (`hiro login --email <your Apple ID>`). No ffmpeg/gpac needed. Download tuning lives in `hiro.toml`; the output root is `MUSIC_DIR`.
 - **Slack App Tokens**: 
   - An App-Level Token (`xapp-...`) with `connections:write` (Socket Mode).
   - A Bot Token (`xoxb-...`) with `chat:write` and `app_mentions:read` scopes.
@@ -41,7 +41,8 @@ The bot is highly configurable via the `.env` file. Only the Slack tokens are st
 | `SLACK_BOT_TOKEN` | Bot User OAuth Token (`xoxb-...`) used to call Slack web APIs. | **Required** |
 | `LOG_LEVEL` | Logging verbosity (e.g., `INFO`, `DEBUG`). | `INFO` |
 | `SEARCH_RESULT_LIMIT` | Max number of items returned in the Slack search dropdown menu. | `10` |
-| `AMDL_EXECUTABLE_PATH` | Absolute path to the `amdl` binary. Overrides the automatic PATH search. | Auto-detected |
+| `HIRO_EXECUTABLE_PATH` | Absolute path to the `hiro` binary. Overrides the automatic PATH search. | Auto-detected |
+| `MUSIC_DIR` | Shared music library root. Must match `out` in `hiro.toml`. | `/srv/music` |
 
 3. **Install Dependencies (Development):**
    You can run the bot directly during development using `uv`:

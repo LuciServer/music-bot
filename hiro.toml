@@ -1,0 +1,54 @@
+# Hiro config for the Slack bot. The bot passes `-o $MUSIC_DIR`, so no output
+# path is set here. `state` must be absolute: hiro resolves paths against its
+# working directory.
+
+[defaults]
+state = "~/.hiro/state"
+
+[run]
+# ALAC first, AAC only as a fallback.
+quality = "alac"
+quality_priority = ["alac", "aac"]
+
+# Playlist tracks resolve to the same paths as album tracks, so hiro refuses an
+# existing file instead of writing a duplicate.
+dir_template = "{album_artist}/{album}"
+playlist_dir_template = "{album_artist}/{album}"
+name_template = "{artist} - {title}"
+playlist_name_template = "{artist} - {title}"
+overwrite = false
+
+# Tags plus embedded lyrics and cover, no sidecar files.
+metadata = true
+explicit_tag = "[E]"
+clean_tag = "[C]"
+apple_master_tag = "[M]"
+lyrics = true
+lyrics_format = "lrc"
+embed_lyrics = true
+lyrics_sidecar = false
+artwork = true
+embed_artwork = true
+artwork_sidecar = false
+artwork_size = 5000
+artwork_format = "jpg"
+save_sidecars = false
+
+# Seekable ALAC output without ffmpeg.
+alac_repair = true
+progressive = true
+faststart = true
+muxer = "none"
+
+video_quality = "best"
+
+# The bot serializes runs, so these bound a single download.
+concurrency = 4
+song_concurrency = 4
+source = "subplayback"
+resume = true
+fsync = true
+
+[network]
+timeout = 30.0
+retries = 8
