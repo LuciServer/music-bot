@@ -19,18 +19,20 @@ if ! sudo -u "${SUDO_USER:-$USER}" bash -c 'command -v uv >/dev/null 2>&1 || [ -
   exit 1
 fi
 
-# 2. Check if amdl (apple-music-downloader) is installed
-if ! sudo -u "${SUDO_USER:-$USER}" bash -c 'command -v amdl >/dev/null 2>&1 || [ -f "$HOME/.local/bin/amdl" ]'; then
-  echo "❌ Error: 'amdl' (apple-music-downloader) is not installed or not in PATH."
-  echo "Please install it from: https://github.com/LuciKritZ/apple-music-downloader"
+# 2. Check if hiro is installed
+if ! sudo -u "${SUDO_USER:-$USER}" bash -c 'command -v hiro >/dev/null 2>&1 || [ -f "$HOME/.local/bin/hiro" ]'; then
+  echo "❌ Error: 'hiro' is not installed or not in PATH."
+  echo "Please install it: pipx install git+https://github.com/SyngUp/Hiro"
   exit 1
 fi
 
-# 3. Check if ffmpeg is installed (required by amdl for muxing)
-if ! command -v ffmpeg >/dev/null 2>&1; then
-  echo "❌ Error: 'ffmpeg' is not installed."
-  echo "Please install it: sudo apt install ffmpeg"
-  exit 1
+# 3. Create the shared music folder and hand it to the service user
+mkdir -p /srv/music
+chown "${SUDO_USER:-$USER}": /srv/music
+
+# Warn if hiro has no logged-in session yet
+if [ ! -f "$USER_HOME/.hiro/state/session.json" ]; then
+  echo "⚠️  hiro is not logged in yet. Run: hiro login --email <your Apple ID>"
 fi
 
 # 4. Check if .env exists

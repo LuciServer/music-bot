@@ -1,163 +1,268 @@
+import json
 import logging
 import os
 import re
-import threading
+import shutil
 import subprocess
+import tempfile
+import threading
+import time
+import urllib.parse
+import urllib.request
 
 from dotenv import load_dotenv
 from slack_bolt import App
 from slack_bolt.adapter.socket_mode import SocketModeHandler
 
-# Load environment variables first
-from dotenv import load_dotenv
 load_dotenv()
 
-# Configure logging dynamically
 log_level = (os.environ.get("LOG_LEVEL") or "INFO").upper()
 logging.basicConfig(level=getattr(logging, log_level, logging.INFO))
 logger = logging.getLogger(__name__)
 
-# Initialize the app with the bot token
 app = App(token=os.environ.get("SLACK_BOT_TOKEN"))
 
-import time
+HIRO_CONFIG = os.path.join(os.path.dirname(os.path.abspath(__file__)), "hiro.toml")
+MUSIC_DIR = os.environ.get("MUSIC_DIR") or "/srv/music"
+# Serialize runs: hiro has no cross-process lock for its shared session state.
+_HIRO_LOCK = threading.Lock()
 
-def run_amdl(url, say, client, channel_id, ts):
-    try:
-        import shutil
-        import os
-        
-        amdl_env_path = os.environ.get("AMDL_EXECUTABLE_PATH")
-        if amdl_env_path:
-            amdl_path = amdl_env_path
-        else:
-            amdl_path = shutil.which("amdl") or os.path.expanduser("~/.local/bin/amdl")
-        
-        # Run amdl asynchronously, stream stdout
+
+def _overall_progress(track_pos, track_total, pct, last):
+    """Map per-track segment progress to whole-run progress (monotonic)."""
+    if track_total <= 0:
+        return pct
+    overall = int(((track_pos - 1) + pct / 100) / track_total * 100)
+    return max(overall, last)
+
+
+def _run_once(hiro_path, url, client, channel_id, ts):
+    """Run hiro once, streaming progress. Returns (return_code, stdout, stderr_tail)."""
+    with tempfile.TemporaryFile(mode="w+") as stdout_file:
         process = subprocess.Popen(
-            [amdl_path, url],
-            stdout=subprocess.PIPE,
-            stderr=subprocess.STDOUT,
+            [
+                hiro_path,
+                "--config",
+                HIRO_CONFIG,
+                "run",
+                "--json",
+                "-o",
+                MUSIC_DIR,
+                url,
+            ],
+            stdout=stdout_file,
+            stderr=subprocess.PIPE,
             text=True,
-            bufsize=1
+            bufsize=1,
         )
-        
+
         last_update_time = time.time()
-        output_buffer = []
         last_progress = -1
+        track_pos = 0
+        track_total = 0
         current_state = "Starting..."
-        
-        for line in iter(process.stdout.readline, ''):
-            output_buffer.append(line)
+        stderr_tail = []
+
+        for line in iter(process.stderr.readline, ""):
+            stderr_tail.append(line)
+            if len(stderr_tail) > 40:
+                stderr_tail.pop(0)
             lower_line = line.lower()
-            
-            # Update state based on keywords
-            if "downloading" in lower_line:
+
+            if "segments:" in lower_line or "downloading" in lower_line:
                 current_state = "Downloading"
-            elif "decrypting" in lower_line:
+            elif "decrypt" in lower_line:
                 current_state = "Decrypting"
-            elif "muxing" in lower_line or "merging" in lower_line:
-                current_state = "Muxing"
-            
-            # Catch critical amdl errors that cause it to hang
-            if "unavailable" in lower_line or "exception:" in lower_line or "invalid ckc" in lower_line:
-                process.kill()
-                try:
-                    client.chat_update(
-                        channel=channel_id,
-                        ts=ts,
-                        text=f"❌ Download failed! (Bot caught a fatal error)\nReason: `{line.strip()}`"
-                    )
-                except Exception:
-                    pass
-                return
-                
-            # Try to extract progress, e.g., "55%"
-            match = re.search(r'(\d+)%', line)
+            elif "done: wrote" in lower_line:
+                current_state = "Finishing"
+
+            track_match = re.search(r"track (\d+)/(\d+)", line)
+            if track_match:
+                track_pos = int(track_match.group(1))
+                track_total = int(track_match.group(2))
+
+            match = re.search(r"(\d+)%", line)
             if match:
-                progress = int(match.group(1))
+                progress = _overall_progress(
+                    track_pos, track_total, int(match.group(1)), last_progress
+                )
                 now = time.time()
-                if progress != last_progress and (now - last_update_time > 2.0):
+                if progress != last_progress and now - last_update_time > 2.0:
                     try:
                         client.chat_update(
                             channel=channel_id,
                             ts=ts,
-                            text=f"{current_state}... [ {progress}% ]"
+                            text=f"{current_state}... [ {progress}% ]",
                         )
                     except Exception:
-                        pass # Ignore intermittent network/rate limit errors
+                        pass  # Ignore Slack rate-limit/network errors.
                     last_update_time = now
                     last_progress = progress
-                    
-        process.stdout.close()
+
+        process.stderr.close()
         return_code = process.wait()
-        
-        full_output = "".join(output_buffer)
-        # Truncate to avoid Slack's 4000 character limit
-        if len(full_output) > 2500:
-            full_output = "...(truncated)...\n" + full_output[-2500:]
-            
-        if return_code == 0 and "Errors: 0" in full_output:
-            client.chat_update(
-                channel=channel_id,
-                ts=ts,
-                text=f"✅ Download complete! Files are available in the shared Music folder."
-            )
+        stdout_file.seek(0)
+        return return_code, stdout_file.read(), stderr_tail
+
+
+def _summarize(return_code, stdout_text, stderr_tail):
+    """Turn one hiro run into (result, out_dir, new, present, errors)."""
+    result = None
+    try:
+        result = json.loads(stdout_text) if stdout_text.strip() else None
+    except ValueError:
+        result = None
+
+    out_dir = MUSIC_DIR
+    new = 0
+    present = 0
+    errors = []
+    if isinstance(result, dict):
+        out_dir = result.get("output_dir") or out_dir
+        if result.get("output"):
+            out_dir = os.path.dirname(str(result["output"])) or out_dir
+            new = 1
+        new = int(result.get("succeeded_count") or new)
+        for item in result.get("failed") or []:
+            if not isinstance(item, dict):
+                continue
+            label = item.get("title") or item.get("url") or "track"
+            error = str(item.get("error") or item.get("error_type") or "failed")
+            if "already exists" in error:
+                present += 1  # hiro refuses existing files; count as downloaded.
+            else:
+                errors.append(f"{label}: {error}")
+    elif return_code != 0:
+        # Single-track failures exit non-zero with no JSON on stdout.
+        present = sum(1 for line in stderr_tail if "already exists" in line)
+        if not present:
+            errors = [line.strip() for line in stderr_tail if line.strip()][-10:]
+    return result, out_dir, new, present, errors
+
+
+def _write_playlist_m3u8(result, music_dir):
+    """Write playlists/<title>.m3u8 pointing at album files."""
+    try:
+        collection = result.get("collection") or {}
+        raw_title = str(collection.get("title") or "")
+        title = re.sub(r'[<>:"/\\|?*\x00-\x1f]', "_", raw_title).strip()
+        items = []
+        for key in ("succeeded", "failed"):
+            for item in result.get(key) or []:
+                if not isinstance(item, dict) or not item.get("output"):
+                    continue
+                error_text = str(item.get("error") or "")
+                if key == "failed" and "already exists" not in error_text:
+                    continue
+                items.append(item)
+        if not title or not items:
+            return
+        items.sort(key=lambda item: int(item.get("index") or 0))
+        playlists_dir = os.path.join(music_dir, "playlists")
+        os.makedirs(playlists_dir, exist_ok=True)
+        lines = ["#EXTM3U"]
+        for item in items:
+            rel = os.path.relpath(item["output"], playlists_dir)
+            lines.append(f"#EXTINF:-1,{item.get('title') or ''}")
+            lines.append(rel.replace(os.sep, "/"))
+        path = os.path.join(playlists_dir, f"{title}.m3u8")
+        with open(path, "w", encoding="utf-8") as handle:
+            handle.write("\n".join(lines) + "\n")
+    except Exception as e:
+        logger.warning(f"Playlist m3u8 write failed: {e}")
+
+
+def run_hiro(url, say, client, channel_id, ts):
+    try:
+        hiro_env_path = os.environ.get("HIRO_EXECUTABLE_PATH")
+        if hiro_env_path:
+            hiro_path = os.path.expanduser(hiro_env_path)
         else:
-            client.chat_update(
-                channel=channel_id,
-                ts=ts,
-                text=f"❌ Download failed!\nOutput:\n```{full_output}```"
-            )
+            hiro_path = shutil.which("hiro") or os.path.expanduser("~/.local/bin/hiro")
+
+        with _HIRO_LOCK:
+            summary = None
+            attempts = 0
+            for attempt in range(2):
+                attempts = attempt + 1
+                return_code, stdout_text, stderr_tail = _run_once(
+                    hiro_path, url, client, channel_id, ts
+                )
+                summary = _summarize(return_code, stdout_text, stderr_tail)
+                if not summary[4]:
+                    break
+                if attempt == 0:
+                    logger.info(f"Retrying {url} after failure: {summary[4][0]}")
+
+        result, out_dir, new, present, errors = summary
+        retried = attempts > 1
+
+        collection = result.get("collection") or {} if isinstance(result, dict) else {}
+        if collection.get("kind") == "playlist":
+            _write_playlist_m3u8(result, MUSIC_DIR)
+
+        if errors:
+            message = "\n".join(errors)[-2000:] or "unknown error (see bot logs)"
+            text = f"❌ Download failed!\n```{message}```"
+        elif retried:
+            text = f"✅ Download complete after retry. Files are in `{out_dir}`."
+        elif return_code == 0 and result is not None:
+            text = f"✅ Download complete! Files are in `{out_dir}`."
+        elif new or present:
+            counts = []
+            if new:
+                counts.append(f"{new} new")
+            if present:
+                counts.append(f"{present} already present")
+            summary_text = ", ".join(counts)
+            text = f"✅ Download complete ({summary_text}). Files are in `{out_dir}`."
+        else:
+            text = "❌ Download failed!\n```unknown error (see bot logs)```"
+        client.chat_update(channel=channel_id, ts=ts, text=text)
     except Exception as e:
         client.chat_update(
             channel=channel_id,
             ts=ts,
-            text=f"An unexpected error occurred: {str(e)[:500]}"
+            text=f"An unexpected error occurred: {str(e)[:500]}",
         )
 
-import urllib.request
-import urllib.parse
-import json
 
 def perform_search(query, say):
     try:
         search_limit = int(os.environ.get("SEARCH_RESULT_LIMIT") or 10)
-        url = f"https://itunes.apple.com/search?term={urllib.parse.quote(query)}&limit={search_limit}&media=music"
-        with urllib.request.urlopen(url) as response:
+        api_url = (
+            "https://itunes.apple.com/search"
+            f"?term={urllib.parse.quote(query)}&limit={search_limit}&media=music"
+        )
+        with urllib.request.urlopen(api_url) as response:
             data = json.loads(response.read().decode())
-        
+
         results = data.get("results", [])
         if not results:
             say(f"No results found for '{query}'.")
             return
-            
+
         options = []
         seen_texts = set()
-        
+
         for item in results:
-            # Prefer album names, fallback to track name
             name = item.get("collectionName") or item.get("trackName") or "Unknown"
             artist = item.get("artistName", "Unknown")
-            # Prefer trackViewUrl, fallback to collectionViewUrl
             item_url = item.get("trackViewUrl") or item.get("collectionViewUrl")
-            
+
             if item_url and len(options) < search_limit:
                 text = f"{name} - {artist}"
-                # Slack block text limit is 75 chars for select options
                 if len(text) > 75:
                     text = text[:72] + "..."
-                    
                 if text not in seen_texts:
                     seen_texts.add(text)
-                    options.append({
-                        "text": {
-                            "type": "plain_text",
-                            "text": text
-                        },
-                        "value": item_url
-                    })
-                
+                    options.append(
+                        {
+                            "text": {"type": "plain_text", "text": text},
+                            "value": item_url,
+                        }
+                    )
+
         if not options:
             say("Could not find any downloadable links for that query.")
             return
@@ -167,87 +272,89 @@ def perform_search(query, say):
                 "type": "section",
                 "text": {
                     "type": "mrkdwn",
-                    "text": f"Found results for *{query}*. Please select one to download:"
-                }
+                    "text": (
+                        f"Found results for *{query}*. Please select one to download:"
+                    ),
+                },
             },
             {
                 "type": "actions",
                 "elements": [
                     {
                         "type": "static_select",
-                        "placeholder": {
-                            "type": "plain_text",
-                            "text": "Select an item",
-                        },
+                        "placeholder": {"type": "plain_text", "text": "Select an item"},
                         "options": options,
-                        "action_id": "select_search_result"
+                        "action_id": "select_search_result",
                     }
-                ]
-            }
+                ],
+            },
         ]
         say(blocks=blocks, text="Search results")
     except Exception as e:
         logger.error(f"Search error: {e}")
         say(f"Error performing search: {e}")
 
+
 @app.action("select_search_result")
 def handle_search_selection(ack, body, say, client):
     ack()
-    
-    # Extract the selected URL
-    action = body["actions"][0]
-    url = action["selected_option"]["value"]
-    
-    # Remove the interactive blocks and replace with downloading text
+
+    url = body["actions"][0]["selected_option"]["value"]
     channel_id = body["container"]["channel_id"]
     message_ts = body["container"]["message_ts"]
-    
+
     client.chat_update(
         channel=channel_id,
         ts=message_ts,
         text="Starting download... [ 0% ]",
-        blocks=[]  # Clear blocks
+        blocks=[],
     )
-    
-    # Start download
-    thread = threading.Thread(target=run_amdl, args=(url, say, client, channel_id, message_ts))
+
+    thread = threading.Thread(
+        target=run_hiro, args=(url, say, client, channel_id, message_ts)
+    )
     thread.start()
+
 
 @app.event("app_mention")
 @app.event("message")
 def handle_app_mentions(body, say, logger, client):
     event = body.get("event", {})
     text = event.get("text", "")
-    channel = event.get("channel")
-    
-    # Ignore message edit/delete events or bot's own messages
+
     if event.get("subtype") or event.get("bot_id"):
         return
-        
+
     logger.info(f"Received message with text: {text}")
 
-    download_match = re.search(r"download\s+<?(https?://[^\s>]+)>?", text, re.IGNORECASE)
+    download_match = re.search(
+        r"download\s+<?(https?://[^\s>]+)>?", text, re.IGNORECASE
+    )
     search_match = re.search(r"search\s+(.+)", text, re.IGNORECASE)
-    
+
     if download_match:
         url = download_match.group(1)
         response = say("Starting download... [ 0% ]")
         message_ts = response["ts"]
         channel_id = response["channel"]
-        
-        # Start download in a background thread so we don't block the event loop
-        thread = threading.Thread(target=run_amdl, args=(url, say, client, channel_id, message_ts))
+
+        # Background thread so the event handler does not block.
+        thread = threading.Thread(
+            target=run_hiro, args=(url, say, client, channel_id, message_ts)
+        )
         thread.start()
     elif search_match:
         query = search_match.group(1).strip()
-        # Clean up < > brackets if slack auto-linked anything in the query
-        query = re.sub(r'<[^>]+>|@MusicBot', '', query).strip()
+        query = re.sub(r"<[^>]+>|@MusicBot", "", query).strip()
         perform_search(query, say)
     else:
-        say("Hi there! I didn't recognize that command. Try `@MusicBot download <url>` or `@MusicBot search <query>`")
+        say(
+            "Hi there! I didn't recognize that command. "
+            "Try `@MusicBot download <url>` or `@MusicBot search <query>`"
+        )
+
 
 if __name__ == "__main__":
-    # Initialize SocketModeHandler with the app-level token
     app_token = os.environ.get("SLACK_APP_TOKEN")
     if not app_token:
         logger.error("SLACK_APP_TOKEN is not set.")
