@@ -329,6 +329,32 @@ def test_overall_progress_maps_track_segments():
     assert _overall_progress(0, 0, 42, -1) == 42
 
 
+def test_handle_app_mentions_slack_formatted_url():
+    """Slack's <url|display> link form is parsed down to the bare URL."""
+    from main import handle_app_mentions
+
+    body = {
+        "event": {
+            "text": (
+                "<@U123> download "
+                "<https://music.apple.com/in/playlist/anubha/pl.u-abc|"
+                "music.apple.com/in/playlist/anubha/pl.u-abc>"
+            ),
+            "channel": "C123",
+        }
+    }
+    say_mock = mock.MagicMock()
+    say_mock.return_value = {"ts": "1234.5678", "channel": "C123"}
+    client_mock = mock.MagicMock()
+
+    with mock.patch("main.threading.Thread") as mock_thread:
+        handle_app_mentions(body, say_mock, mock.MagicMock(), client_mock)
+
+    assert mock_thread.call_args.kwargs["args"][0] == (
+        "https://music.apple.com/in/playlist/anubha/pl.u-abc"
+    )
+
+
 def test_handle_app_mentions_search_command():
     """Test that the bot correctly routes a search command."""
     from main import handle_app_mentions
@@ -387,3 +413,44 @@ def test_handle_app_mentions_invalid_command():
         "Hi there! I didn't recognize that command. "
         "Try `@MusicBot download <url>` or `@MusicBot search <query>`"
     )
+
+
+def test_slack_credentials_multiple_pairs(monkeypatch):
+    """Base env pair plus numbered _2 pair are both returned."""
+    from main import _slack_credentials
+
+    monkeypatch.setenv("SLACK_BOT_TOKEN", "xoxb-1")
+    monkeypatch.setenv("SLACK_APP_TOKEN", "xapp-1")
+    monkeypatch.setenv("SLACK_BOT_TOKEN_2", "xoxb-2")
+    monkeypatch.setenv("SLACK_APP_TOKEN_2", "xapp-2")
+    monkeypatch.delenv("SLACK_BOT_TOKEN_3", raising=False)
+    monkeypatch.delenv("SLACK_APP_TOKEN_3", raising=False)
+
+    assert _slack_credentials() == [
+        ("xoxb-1", "xapp-1"),
+        ("xoxb-2", "xapp-2"),
+    ]
+
+
+def test_workspace_tokens_maps_team_ids(monkeypatch):
+    """Map SLACK_BOT_TOKEN_T<team> vars to team_id; ignore numeric suffixes."""
+    from main import _workspace_tokens
+
+    for key in list(os.environ):
+        if key.startswith("SLACK_BOT_TOKEN_"):
+            monkeypatch.delenv(key, raising=False)
+    monkeypatch.setenv("SLACK_BOT_TOKEN", "xoxb-base")
+    monkeypatch.setenv("SLACK_BOT_TOKEN_T111", "xoxb-team-1")
+    monkeypatch.setenv("SLACK_BOT_TOKEN_T222", "xoxb-team-2")
+    monkeypatch.setenv("SLACK_BOT_TOKEN_2", "xoxb-second-app")
+
+    assert _workspace_tokens() == {"T111": "xoxb-team-1", "T222": "xoxb-team-2"}
+
+
+def test_authorize_returns_workspace_token(monkeypatch):
+    from main import _authorize
+
+    monkeypatch.setattr("main._workspace_tokens", lambda: {"T111": "xoxb-team-1"})
+    context = mock.MagicMock(team_id="T111")
+
+    assert _authorize(context).bot_token == "xoxb-team-1"

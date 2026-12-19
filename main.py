@@ -13,6 +13,7 @@ import urllib.request
 from dotenv import load_dotenv
 from slack_bolt import App
 from slack_bolt.adapter.socket_mode import SocketModeHandler
+from slack_bolt.authorization import AuthorizeResult
 
 load_dotenv()
 
@@ -20,7 +21,8 @@ log_level = (os.environ.get("LOG_LEVEL") or "INFO").upper()
 logging.basicConfig(level=getattr(logging, log_level, logging.INFO))
 logger = logging.getLogger(__name__)
 
-app = App(token=os.environ.get("SLACK_BOT_TOKEN"))
+_bot_token = os.environ.get("SLACK_BOT_TOKEN")
+app = App(token=_bot_token) if _bot_token else None
 
 HIRO_CONFIG = os.path.join(os.path.dirname(os.path.abspath(__file__)), "hiro.toml")
 MUSIC_DIR = os.environ.get("MUSIC_DIR") or "/srv/music"
@@ -295,7 +297,6 @@ def perform_search(query, say):
         say(f"Error performing search: {e}")
 
 
-@app.action("select_search_result")
 def handle_search_selection(ack, body, say, client):
     ack()
 
@@ -316,8 +317,6 @@ def handle_search_selection(ack, body, say, client):
     thread.start()
 
 
-@app.event("app_mention")
-@app.event("message")
 def handle_app_mentions(body, say, logger, client):
     event = body.get("event", {})
     text = event.get("text", "")
@@ -328,7 +327,7 @@ def handle_app_mentions(body, say, logger, client):
     logger.info(f"Received message with text: {text}")
 
     download_match = re.search(
-        r"download\s+<?(https?://[^\s>]+)>?", text, re.IGNORECASE
+        r"download\s+<?(https?://[^\s>|]+)(?:\|[^\s>]*)?>?", text, re.IGNORECASE
     )
     search_match = re.search(r"search\s+(.+)", text, re.IGNORECASE)
 
@@ -354,12 +353,84 @@ def handle_app_mentions(body, say, logger, client):
         )
 
 
-if __name__ == "__main__":
-    app_token = os.environ.get("SLACK_APP_TOKEN")
-    if not app_token:
-        logger.error("SLACK_APP_TOKEN is not set.")
-        exit(1)
+def _register_handlers(target_app):
+    target_app.action("select_search_result")(handle_search_selection)
+    target_app.event("app_mention")(handle_app_mentions)
+    target_app.event("message")(handle_app_mentions)
 
-    logger.info("Starting Socket Mode Handler...")
-    handler = SocketModeHandler(app, app_token)
-    handler.start()
+
+if app is not None:
+    _register_handlers(app)
+
+
+def _slack_credentials():
+    """Return (bot_token, app_token) pairs from env: base pair + _2, _3, ..."""
+    pairs = []
+    index = 1
+    while True:
+        suffix = "" if index == 1 else f"_{index}"
+        bot_token = os.environ.get(f"SLACK_BOT_TOKEN{suffix}")
+        app_token = os.environ.get(f"SLACK_APP_TOKEN{suffix}")
+        if not bot_token or not app_token:
+            break
+        pairs.append((bot_token, app_token))
+        index += 1
+    return pairs
+
+
+def _workspace_tokens():
+    """Map team_id -> bot token from SLACK_BOT_TOKEN_T<team_id> env vars."""
+    prefix = "SLACK_BOT_TOKEN_"
+    tokens = {}
+    for key, value in os.environ.items():
+        suffix = key[len(prefix) :] if key.startswith(prefix) else ""
+        if suffix and not suffix.isdigit() and value:
+            tokens[suffix] = value
+    return tokens
+
+
+def _authorize(context):
+    token = _workspace_tokens().get(context.team_id)
+    if not token:
+        raise ValueError(f"No bot token for workspace {context.team_id}")
+    return AuthorizeResult(
+        enterprise_id=context.enterprise_id,
+        team_id=context.team_id,
+        bot_token=token,
+    )
+
+
+if __name__ == "__main__":
+    workspace_tokens = _workspace_tokens()
+    if workspace_tokens:
+        app_token = os.environ.get("SLACK_APP_TOKEN")
+        if not app_token:
+            logger.error("SLACK_APP_TOKEN is not set.")
+            exit(1)
+        multi_app = App(authorize=_authorize)
+        _register_handlers(multi_app)
+        handlers = [SocketModeHandler(multi_app, app_token)]
+        logger.info(f"Starting Socket Mode for {len(workspace_tokens)} workspace(s)...")
+    else:
+        credentials = _slack_credentials()
+        if not credentials:
+            logger.error("SLACK_BOT_TOKEN and SLACK_APP_TOKEN are not set.")
+            exit(1)
+        handlers = []
+        for index, (bot_token, app_token) in enumerate(credentials):
+            if (
+                index == 0
+                and bot_token == os.environ.get("SLACK_BOT_TOKEN")
+                and app is not None
+            ):
+                target_app = app
+            else:
+                target_app = App(token=bot_token)
+                _register_handlers(target_app)
+            handlers.append(SocketModeHandler(target_app, app_token))
+        logger.info(f"Starting {len(handlers)} Socket Mode handler(s)...")
+
+    for handler in handlers:
+        handler.connect()
+    while True:
+        time.sleep(1)

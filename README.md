@@ -42,7 +42,11 @@ The bot is highly configurable via the `.env` file. Only the Slack tokens are st
 | `LOG_LEVEL` | Logging verbosity (e.g., `INFO`, `DEBUG`). | `INFO` |
 | `SEARCH_RESULT_LIMIT` | Max number of items returned in the Slack search dropdown menu. | `10` |
 | `HIRO_EXECUTABLE_PATH` | Absolute path to the `hiro` binary. Overrides the automatic PATH search. | Auto-detected |
-| `MUSIC_DIR` | Shared music library root. Must match `out` in `hiro.toml`. | `/srv/music` |
+| `MUSIC_DIR` | Shared music library root (passed to hiro as `-o`). | `/srv/music` |
+
+To serve multiple Slack apps, add more token pairs with `_2`, `_3`, … suffixes (`SLACK_BOT_TOKEN_2` / `SLACK_APP_TOKEN_2`). Each pair gets its own Socket Mode connection; the download queue and library are shared.
+
+For one Slack app installed in multiple workspaces, set one `SLACK_APP_TOKEN` and one `SLACK_BOT_TOKEN_T<team_id>` per workspace (e.g. `SLACK_BOT_TOKEN_T01234567=xoxb-...`). Bolt resolves the right bot token per event via `team_id`.
 
 3. **Install Dependencies (Development):**
    You can run the bot directly during development using `uv`:
