@@ -4,7 +4,6 @@ import os
 import re
 import secrets
 import shutil
-import ssl
 import subprocess
 import tempfile
 import threading
@@ -563,14 +562,7 @@ class _OAuthHandler(BaseHTTPRequestHandler):
 
 
 def _start_oauth_server(port):
-    host = os.environ.get("SLACK_OAUTH_HOST") or "127.0.0.1"
-    server = ThreadingHTTPServer((host, port), _OAuthHandler)
-    cert = os.environ.get("SLACK_OAUTH_CERT")
-    key = os.environ.get("SLACK_OAUTH_KEY")
-    if cert and key:
-        context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
-        context.load_cert_chain(certfile=cert, keyfile=key)
-        server.socket = context.wrap_socket(server.socket, server_side=True)
+    server = ThreadingHTTPServer(("127.0.0.1", port), _OAuthHandler)
     threading.Thread(target=server.serve_forever, daemon=True).start()
     return server
 
