@@ -454,3 +454,18 @@ def test_authorize_returns_workspace_token(monkeypatch):
     context = mock.MagicMock(team_id="T111")
 
     assert _authorize(context).bot_token == "xoxb-team-1"
+
+
+def test_authorize_uses_installations_file(tmp_path, monkeypatch):
+    """Tokens saved by the OAuth flow are resolved by the authorize callback."""
+    from main import _authorize, _save_installation
+
+    monkeypatch.setenv("SLACK_INSTALLATIONS_FILE", str(tmp_path / "installations.json"))
+    for key in list(os.environ):
+        if key.startswith("SLACK_BOT_TOKEN_T"):
+            monkeypatch.delenv(key, raising=False)
+    _save_installation("T999", {"bot_token": "xoxb-file", "team_name": "X"})
+    context = mock.MagicMock(team_id="T999")
+
+    assert _authorize(context).bot_token == "xoxb-file"
+    assert (tmp_path / "installations.json").stat().st_mode & 0o777 == 0o600
