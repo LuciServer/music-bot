@@ -497,11 +497,14 @@ def _success_page(team_name):
   body {{
     margin: 0; min-height: 100vh; display: grid; place-items: center; padding: 24px;
     font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
-    background: radial-gradient(900px 500px at 15% 10%, #3b1268 0%, #120b2e 48%, #05060f 100%);
+    background: radial-gradient(
+      900px 500px at 15% 10%, #3b1268 0%, #120b2e 48%, #05060f 100%
+    );
     color: #f5f2ff;
   }}
   .card {{
-    width: min(520px, 100%); padding: 40px 34px; border-radius: 24px; text-align: center;
+    width: min(520px, 100%); padding: 40px 34px; border-radius: 24px;
+    text-align: center;
     background: rgba(255,255,255,.06); border: 1px solid rgba(255,255,255,.12);
     box-shadow: 0 30px 80px rgba(0,0,0,.45);
     animation: rise .6s cubic-bezier(.2,.8,.2,1) both;
@@ -521,9 +524,13 @@ def _success_page(team_name):
     -webkit-background-clip: text; background-clip: text; color: transparent;
   }}
   p {{ margin: 0; color: #c9c4e6; line-height: 1.55; }}
-  .bars {{ display: flex; align-items: flex-end; justify-content: center; gap: 5px; height: 44px; margin: 26px 0; }}
+  .bars {{
+    display: flex; align-items: flex-end; justify-content: center;
+    gap: 5px; height: 44px; margin: 26px 0;
+  }}
   .bars span {{
-    width: 6px; border-radius: 999px; background: linear-gradient(180deg, #f472b6, #a855f7);
+    width: 6px; border-radius: 999px;
+    background: linear-gradient(180deg, #f472b6, #a855f7);
     animation: bounce 1.1s ease-in-out infinite;
   }}
   @keyframes bounce {{ 50% {{ transform: scaleY(.45); }} }}
