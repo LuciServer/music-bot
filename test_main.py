@@ -3,6 +3,8 @@ import unittest.mock as mock
 
 os.environ["SLACK_BOT_TOKEN"] = "xoxb-test"
 os.environ["SLACK_APP_TOKEN"] = "xapp-test"
+os.environ["SLACK_CLIENT_ID"] = ""
+os.environ["SLACK_CLIENT_SECRET"] = ""
 # Keep subprocess assertions independent of where hiro actually lives on the host
 os.environ["HIRO_EXECUTABLE_PATH"] = "hiro"
 
@@ -500,3 +502,12 @@ def test_build_authorized_app_hides_client_env(monkeypatch):
     assert seen["authorize"] is not None
     assert os.environ.get("SLACK_CLIENT_ID") == "id"
     assert os.environ.get("SLACK_BOT_TOKEN") == "xoxb-token"
+
+
+def test_success_page_escapes_team_name():
+    from main import _success_page
+
+    page = _success_page("<script>alert(1)</script>")
+
+    assert "&lt;script&gt;alert(1)&lt;/script&gt;" in page
+    assert "<script>alert(1)</script>" not in page

@@ -1,3 +1,4 @@
+import html
 import json
 import logging
 import os
@@ -477,6 +478,74 @@ def _redirect_uri(host):
     return configured or f"https://{host}/slack/oauth_redirect"
 
 
+def _success_page(team_name):
+    safe = html.escape(team_name)
+    heights = (35, 70, 50, 95, 60, 80, 40)
+    bars = "".join(
+        f'<span style="height:{h}%;animation-delay:{i * 0.08:.2f}s"></span>'
+        for i, h in enumerate(heights)
+    )
+    return f"""<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MusicBot installed in {safe}</title>
+<style>
+  :root {{ color-scheme: dark; }}
+  * {{ box-sizing: border-box; }}
+  body {{
+    margin: 0; min-height: 100vh; display: grid; place-items: center; padding: 24px;
+    font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+    background: radial-gradient(900px 500px at 15% 10%, #3b1268 0%, #120b2e 48%, #05060f 100%);
+    color: #f5f2ff;
+  }}
+  .card {{
+    width: min(520px, 100%); padding: 40px 34px; border-radius: 24px; text-align: center;
+    background: rgba(255,255,255,.06); border: 1px solid rgba(255,255,255,.12);
+    box-shadow: 0 30px 80px rgba(0,0,0,.45);
+    animation: rise .6s cubic-bezier(.2,.8,.2,1) both;
+  }}
+  @keyframes rise {{ from {{ opacity: 0; transform: translateY(18px) scale(.97); }} }}
+  .badge {{
+    width: 68px; height: 68px; margin: 0 auto 22px; border-radius: 50%;
+    display: grid; place-items: center; font-size: 34px;
+    background: linear-gradient(135deg, #a855f7, #ec4899);
+    box-shadow: 0 12px 34px rgba(168,85,247,.5);
+    animation: pulse 2.4s ease-in-out infinite;
+  }}
+  @keyframes pulse {{ 50% {{ transform: scale(1.06); }} }}
+  h1 {{ margin: 0 0 10px; font-size: 1.65rem; letter-spacing: -.02em; }}
+  .team {{
+    background: linear-gradient(90deg, #c084fc, #f472b6);
+    -webkit-background-clip: text; background-clip: text; color: transparent;
+  }}
+  p {{ margin: 0; color: #c9c4e6; line-height: 1.55; }}
+  .bars {{ display: flex; align-items: flex-end; justify-content: center; gap: 5px; height: 44px; margin: 26px 0; }}
+  .bars span {{
+    width: 6px; border-radius: 999px; background: linear-gradient(180deg, #f472b6, #a855f7);
+    animation: bounce 1.1s ease-in-out infinite;
+  }}
+  @keyframes bounce {{ 50% {{ transform: scaleY(.45); }} }}
+  code {{
+    background: rgba(255,255,255,.09); padding: 2px 7px;
+    border-radius: 6px; font-size: .92em;
+  }}
+</style>
+</head>
+<body>
+  <main class="card">
+    <div class="badge">🎵</div>
+    <h1>MusicBot is live in <span class="team">{safe}</span></h1>
+    <div class="bars">{bars}</div>
+    <p>You can close this window. Invite the bot to a channel and try
+       <code>@MusicBot search &lt;query&gt;</code> or
+       <code>@MusicBot download &lt;url&gt;</code>.</p>
+  </main>
+</body>
+</html>"""
+
+
 class _OAuthHandler(BaseHTTPRequestHandler):
     def log_message(self, fmt, *args):
         logger.info("oauth: " + fmt % args)
@@ -573,10 +642,7 @@ class _OAuthHandler(BaseHTTPRequestHandler):
             )
             return
         team_name = team.get("name") or team_id
-        self._send(
-            200,
-            f"<h1>Installed in {team_name}</h1><p>You can close this window.</p>",
-        )
+        self._send(200, _success_page(team_name))
 
 
 def _tailscale_command(*args):
