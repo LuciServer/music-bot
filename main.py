@@ -573,7 +573,7 @@ if __name__ == "__main__":
         if not app_token:
             logger.error("SLACK_APP_TOKEN is not set.")
             exit(1)
-        port = int(os.environ.get("SLACK_OAUTH_PORT") or 3000)
+        port = int(os.environ.get("SLACK_OAUTH_PORT") or 27821)
         _start_oauth_server(port)
         target_app = App(authorize=_authorize)
         _register_handlers(target_app)
