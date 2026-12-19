@@ -25,7 +25,10 @@ logging.basicConfig(level=getattr(logging, log_level, logging.INFO))
 logger = logging.getLogger(__name__)
 
 _bot_token = os.environ.get("SLACK_BOT_TOKEN")
-app = App(token=_bot_token) if _bot_token else None
+_oauth_env = bool(
+    os.environ.get("SLACK_CLIENT_ID") and os.environ.get("SLACK_CLIENT_SECRET")
+)
+app = App(token=_bot_token) if _bot_token and not _oauth_env else None
 
 HIRO_CONFIG = os.path.join(os.path.dirname(os.path.abspath(__file__)), "hiro.toml")
 MUSIC_DIR = os.environ.get("MUSIC_DIR") or "/srv/music"
@@ -439,6 +442,20 @@ def _authorize(context):
     )
 
 
+def _build_authorized_app():
+    """Build an App(authorize=...) without Bolt's env-based token/OAuth stores."""
+    saved = {}
+    for key in ("SLACK_CLIENT_ID", "SLACK_CLIENT_SECRET", "SLACK_BOT_TOKEN"):
+        if key in os.environ:
+            saved[key] = os.environ.pop(key)
+    try:
+        target_app = App(authorize=_authorize)
+    finally:
+        os.environ.update(saved)
+    _register_handlers(target_app)
+    return target_app
+
+
 _OAUTH_SCOPES = (
     "chat:write,app_mentions:read,channels:history,groups:history,im:history"
 )
@@ -575,8 +592,7 @@ if __name__ == "__main__":
             exit(1)
         port = int(os.environ.get("SLACK_OAUTH_PORT") or 27821)
         _start_oauth_server(port)
-        target_app = App(authorize=_authorize)
-        _register_handlers(target_app)
+        target_app = _build_authorized_app()
         handlers = [SocketModeHandler(target_app, app_token)]
         logger.info(f"OAuth server on 127.0.0.1:{port}; starting Socket Mode...")
     elif _workspace_tokens():
@@ -585,8 +601,7 @@ if __name__ == "__main__":
         if not app_token:
             logger.error("SLACK_APP_TOKEN is not set.")
             exit(1)
-        multi_app = App(authorize=_authorize)
-        _register_handlers(multi_app)
+        multi_app = _build_authorized_app()
         handlers = [SocketModeHandler(multi_app, app_token)]
         logger.info(f"Starting Socket Mode for {len(workspace_tokens)} workspace(s)...")
     else:

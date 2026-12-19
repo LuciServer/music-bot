@@ -469,3 +469,34 @@ def test_authorize_uses_installations_file(tmp_path, monkeypatch):
 
     assert _authorize(context).bot_token == "xoxb-file"
     assert (tmp_path / "installations.json").stat().st_mode & 0o777 == 0o600
+
+
+def test_build_authorized_app_hides_client_env(monkeypatch):
+    """Bolt must not see SLACK_CLIENT_ID/SECRET while we build our own authorize App."""
+    from main import _build_authorized_app
+
+    monkeypatch.setenv("SLACK_CLIENT_ID", "id")
+    monkeypatch.setenv("SLACK_CLIENT_SECRET", "secret")
+    monkeypatch.setenv("SLACK_BOT_TOKEN", "xoxb-token")
+    seen = {}
+
+    class FakeApp:
+        def __init__(self, **kwargs):
+            seen["client_id"] = os.environ.get("SLACK_CLIENT_ID")
+            seen["bot_token"] = os.environ.get("SLACK_BOT_TOKEN")
+            seen["authorize"] = kwargs.get("authorize")
+
+        def action(self, *args, **kwargs):
+            return lambda func: func
+
+        def event(self, *args, **kwargs):
+            return lambda func: func
+
+    monkeypatch.setattr("main.App", FakeApp)
+    _build_authorized_app()
+
+    assert seen["client_id"] is None
+    assert seen["bot_token"] is None
+    assert seen["authorize"] is not None
+    assert os.environ.get("SLACK_CLIENT_ID") == "id"
+    assert os.environ.get("SLACK_BOT_TOKEN") == "xoxb-token"
