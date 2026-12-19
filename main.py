@@ -1,19 +1,24 @@
+import html
 import json
 import logging
 import os
 import re
+import secrets
 import shutil
+import ssl
 import subprocess
 import tempfile
 import threading
 import time
 import urllib.parse
 import urllib.request
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from dotenv import load_dotenv
 from slack_bolt import App
 from slack_bolt.adapter.socket_mode import SocketModeHandler
 from slack_bolt.authorization import AuthorizeResult
+from slack_sdk import WebClient
 
 load_dotenv()
 
@@ -22,7 +27,10 @@ logging.basicConfig(level=getattr(logging, log_level, logging.INFO))
 logger = logging.getLogger(__name__)
 
 _bot_token = os.environ.get("SLACK_BOT_TOKEN")
-app = App(token=_bot_token) if _bot_token else None
+_oauth_env = bool(
+    os.environ.get("SLACK_CLIENT_ID") and os.environ.get("SLACK_CLIENT_SECRET")
+)
+app = App(token=_bot_token) if _bot_token and not _oauth_env else None
 
 HIRO_CONFIG = os.path.join(os.path.dirname(os.path.abspath(__file__)), "hiro.toml")
 MUSIC_DIR = os.environ.get("MUSIC_DIR") or "/srv/music"
@@ -389,8 +397,44 @@ def _workspace_tokens():
     return tokens
 
 
+def _installations_path():
+    path = os.environ.get("SLACK_INSTALLATIONS_FILE")
+    return os.path.expanduser(path or "~/.config/music-bot/installations.json")
+
+
+def _load_installations():
+    try:
+        with open(_installations_path(), encoding="utf-8") as handle:
+            data = json.load(handle)
+        return data if isinstance(data, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def _save_installation(team_id, record):
+    path = _installations_path()
+    installations = _load_installations()
+    installations[team_id] = record
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    fd, tmp_path = tempfile.mkstemp(dir=os.path.dirname(path))
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as handle:
+            json.dump(installations, handle, indent=2, sort_keys=True)
+        os.chmod(tmp_path, 0o600)
+        os.replace(tmp_path, path)
+    except Exception:
+        try:
+            os.unlink(tmp_path)
+        except OSError:
+            pass
+        raise
+
+
 def _authorize(context):
     token = _workspace_tokens().get(context.team_id)
+    if not token:
+        record = _load_installations().get(context.team_id) or {}
+        token = record.get("bot_token")
     if not token:
         raise ValueError(f"No bot token for workspace {context.team_id}")
     return AuthorizeResult(
@@ -400,15 +444,243 @@ def _authorize(context):
     )
 
 
+def _build_authorized_app():
+    """Build an App(authorize=...) without Bolt's env-based token/OAuth stores."""
+    saved = {}
+    for key in ("SLACK_CLIENT_ID", "SLACK_CLIENT_SECRET", "SLACK_BOT_TOKEN"):
+        if key in os.environ:
+            saved[key] = os.environ.pop(key)
+    try:
+        target_app = App(authorize=_authorize)
+    finally:
+        os.environ.update(saved)
+    _register_handlers(target_app)
+    return target_app
+
+
+_OAUTH_SCOPES = (
+    "chat:write,app_mentions:read,channels:history,groups:history,im:history"
+)
+_oauth_states: set[str] = set()
+_oauth_lock = threading.Lock()
+
+
+def _oauth_config():
+    client_id = os.environ.get("SLACK_CLIENT_ID") or ""
+    client_secret = os.environ.get("SLACK_CLIENT_SECRET") or ""
+    if not client_id or not client_secret:
+        return None
+    return client_id, client_secret, os.environ.get("SLACK_SCOPES") or _OAUTH_SCOPES
+
+
+def _redirect_uri(host):
+    configured = os.environ.get("SLACK_REDIRECT_URI")
+    return configured or f"https://{host}/slack/oauth_redirect"
+
+
+def _success_page(team_name):
+    base = os.path.dirname(os.path.abspath(__file__))
+    template_path = os.path.join(base, "templates", "oauth_success.html")
+    with open(template_path, encoding="utf-8") as handle:
+        return handle.read().replace("{{team_name}}", html.escape(team_name))
+
+
+class _OAuthHandler(BaseHTTPRequestHandler):
+    def log_message(self, fmt, *args):
+        logger.info("oauth: " + fmt % args)
+
+    def _send(
+        self, status, body, content_type="text/html; charset=utf-8", headers=None
+    ):
+        data = body.encode("utf-8")
+        self.send_response(status)
+        self.send_header("Content-Type", content_type)
+        self.send_header("Content-Length", str(len(data)))
+        for key, value in (headers or {}).items():
+            self.send_header(key, value)
+        self.end_headers()
+        self.wfile.write(data)
+
+    def do_GET(self):
+        parsed = urllib.parse.urlparse(self.path)
+        if parsed.path == "/slack/install":
+            self._install()
+        elif parsed.path == "/slack/oauth_redirect":
+            self._oauth_redirect(parsed)
+        else:
+            self._send(404, "Not found", "text/plain; charset=utf-8")
+
+    def _install(self):
+        config = _oauth_config()
+        if not config:
+            self._send(500, "OAuth is not configured", "text/plain; charset=utf-8")
+            return
+        client_id, _secret, scopes = config
+        state = secrets.token_urlsafe(24)
+        with _oauth_lock:
+            _oauth_states.add(state)
+        redirect_uri = _redirect_uri(self.headers.get("Host", ""))
+        query = urllib.parse.urlencode(
+            {
+                "client_id": client_id,
+                "scope": scopes,
+                "redirect_uri": redirect_uri,
+                "state": state,
+            }
+        )
+        location = f"https://slack.com/oauth/v2/authorize?{query}"
+        self._send(302, "", headers={"Location": location})
+
+    def _oauth_redirect(self, parsed):
+        config = _oauth_config()
+        if not config:
+            self._send(500, "OAuth is not configured", "text/plain; charset=utf-8")
+            return
+        client_id, client_secret, _scopes = config
+        query = urllib.parse.parse_qs(parsed.query)
+        error = (query.get("error") or [""])[0]
+        if error:
+            self._send(400, f"Slack OAuth error: {error}", "text/plain; charset=utf-8")
+            return
+        state = (query.get("state") or [""])[0]
+        with _oauth_lock:
+            valid_state = state in _oauth_states
+            if valid_state:
+                _oauth_states.discard(state)
+        if not valid_state:
+            self._send(400, "Invalid or expired state", "text/plain; charset=utf-8")
+            return
+        code = (query.get("code") or [""])[0]
+        if not code:
+            self._send(400, "Missing code", "text/plain; charset=utf-8")
+            return
+        redirect_uri = _redirect_uri(self.headers.get("Host", ""))
+        try:
+            response = WebClient().oauth_v2_access(
+                client_id=client_id,
+                client_secret=client_secret,
+                code=code,
+                redirect_uri=redirect_uri,
+            )
+            team = response.get("team") or {}
+            team_id = team.get("id")
+            if not response.get("ok") or not team_id:
+                raise ValueError(response.get("error") or "missing team id")
+            _save_installation(
+                team_id,
+                {
+                    "bot_token": response.get("access_token"),
+                    "team_name": team.get("name"),
+                    "bot_user_id": response.get("bot_user_id"),
+                },
+            )
+        except Exception as exc:
+            logger.error(f"oauth exchange failed: {exc}")
+            self._send(
+                500, f"OAuth exchange failed: {exc}", "text/plain; charset=utf-8"
+            )
+            return
+        team_name = team.get("name") or team_id
+        self._send(200, _success_page(team_name))
+
+
+def _tailscale_command(*args):
+    return subprocess.run(
+        ["tailscale", *args], capture_output=True, text=True, timeout=30
+    )
+
+
+def _tailscale_fqdn():
+    try:
+        result = _tailscale_command("status", "--json")
+        if result.returncode != 0:
+            return None
+        data = json.loads(result.stdout)
+        name = str((data.get("Self") or {}).get("DNSName") or "").rstrip(".")
+        return name or None
+    except Exception:
+        return None
+
+
+def _tailscale_ip():
+    try:
+        result = _tailscale_command("ip", "-4")
+        lines = result.stdout.strip().splitlines() if result.returncode == 0 else []
+        return lines[0] if lines else None
+    except Exception:
+        return None
+
+
+def _ensure_tailscale_cert(fqdn, cert_file, key_file):
+    os.makedirs(os.path.dirname(cert_file), exist_ok=True)
+    result = _tailscale_command(
+        "cert", "--cert-file", cert_file, "--key-file", key_file, fqdn
+    )
+    if result.returncode != 0:
+        raise RuntimeError((result.stderr or result.stdout).strip())
+
+
+def _start_cert_renewal(fqdn, cert_file, key_file, context):
+    def renew():
+        while True:
+            time.sleep(12 * 3600)
+            try:
+                _ensure_tailscale_cert(fqdn, cert_file, key_file)
+                context.load_cert_chain(certfile=cert_file, keyfile=key_file)
+                logger.info("OAuth TLS certificate renewed")
+            except Exception as exc:
+                logger.warning(f"OAuth TLS renewal failed: {exc}")
+
+    threading.Thread(target=renew, daemon=True).start()
+
+
+def _start_oauth_server(port):
+    host = os.environ.get("SLACK_OAUTH_HOST") or _tailscale_ip() or "127.0.0.1"
+    server = ThreadingHTTPServer((host, port), _OAuthHandler)
+    fqdn = _tailscale_fqdn()
+    cert_file = os.environ.get("SLACK_OAUTH_CERT")
+    key_file = os.environ.get("SLACK_OAUTH_KEY")
+    if not (cert_file and key_file) and fqdn:
+        tls_dir = os.path.expanduser("~/.config/music-bot/tls")
+        cert_file = os.path.join(tls_dir, f"{fqdn}.crt")
+        key_file = os.path.join(tls_dir, f"{fqdn}.key")
+    if cert_file and key_file:
+        try:
+            if fqdn:
+                try:
+                    _ensure_tailscale_cert(fqdn, cert_file, key_file)
+                except Exception as exc:
+                    logger.warning(f"tailscale cert fetch failed: {exc}")
+            context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+            context.load_cert_chain(certfile=cert_file, keyfile=key_file)
+            server.socket = context.wrap_socket(server.socket, server_side=True)
+            if fqdn:
+                _start_cert_renewal(fqdn, cert_file, key_file, context)
+            logger.info(f"OAuth server listening on https://{fqdn or host}:{port}")
+        except Exception as exc:
+            logger.error(f"OAuth TLS setup failed: {exc}")
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    return server
+
+
 if __name__ == "__main__":
-    workspace_tokens = _workspace_tokens()
-    if workspace_tokens:
+    if _oauth_config():
         app_token = os.environ.get("SLACK_APP_TOKEN")
         if not app_token:
             logger.error("SLACK_APP_TOKEN is not set.")
             exit(1)
-        multi_app = App(authorize=_authorize)
-        _register_handlers(multi_app)
+        port = int(os.environ.get("SLACK_OAUTH_PORT") or 27821)
+        _start_oauth_server(port)
+        target_app = _build_authorized_app()
+        handlers = [SocketModeHandler(target_app, app_token)]
+        logger.info(f"OAuth server on 127.0.0.1:{port}; starting Socket Mode...")
+    elif _workspace_tokens():
+        workspace_tokens = _workspace_tokens()
+        app_token = os.environ.get("SLACK_APP_TOKEN")
+        if not app_token:
+            logger.error("SLACK_APP_TOKEN is not set.")
+            exit(1)
+        multi_app = _build_authorized_app()
         handlers = [SocketModeHandler(multi_app, app_token)]
         logger.info(f"Starting Socket Mode for {len(workspace_tokens)} workspace(s)...")
     else:

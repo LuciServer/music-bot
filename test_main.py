@@ -3,6 +3,8 @@ import unittest.mock as mock
 
 os.environ["SLACK_BOT_TOKEN"] = "xoxb-test"
 os.environ["SLACK_APP_TOKEN"] = "xapp-test"
+os.environ["SLACK_CLIENT_ID"] = ""
+os.environ["SLACK_CLIENT_SECRET"] = ""
 # Keep subprocess assertions independent of where hiro actually lives on the host
 os.environ["HIRO_EXECUTABLE_PATH"] = "hiro"
 
@@ -454,3 +456,58 @@ def test_authorize_returns_workspace_token(monkeypatch):
     context = mock.MagicMock(team_id="T111")
 
     assert _authorize(context).bot_token == "xoxb-team-1"
+
+
+def test_authorize_uses_installations_file(tmp_path, monkeypatch):
+    """Tokens saved by the OAuth flow are resolved by the authorize callback."""
+    from main import _authorize, _save_installation
+
+    monkeypatch.setenv("SLACK_INSTALLATIONS_FILE", str(tmp_path / "installations.json"))
+    for key in list(os.environ):
+        if key.startswith("SLACK_BOT_TOKEN_T"):
+            monkeypatch.delenv(key, raising=False)
+    _save_installation("T999", {"bot_token": "xoxb-file", "team_name": "X"})
+    context = mock.MagicMock(team_id="T999")
+
+    assert _authorize(context).bot_token == "xoxb-file"
+    assert (tmp_path / "installations.json").stat().st_mode & 0o777 == 0o600
+
+
+def test_build_authorized_app_hides_client_env(monkeypatch):
+    """Bolt must not see SLACK_CLIENT_ID/SECRET while we build our own authorize App."""
+    from main import _build_authorized_app
+
+    monkeypatch.setenv("SLACK_CLIENT_ID", "id")
+    monkeypatch.setenv("SLACK_CLIENT_SECRET", "secret")
+    monkeypatch.setenv("SLACK_BOT_TOKEN", "xoxb-token")
+    seen = {}
+
+    class FakeApp:
+        def __init__(self, **kwargs):
+            seen["client_id"] = os.environ.get("SLACK_CLIENT_ID")
+            seen["bot_token"] = os.environ.get("SLACK_BOT_TOKEN")
+            seen["authorize"] = kwargs.get("authorize")
+
+        def action(self, *args, **kwargs):
+            return lambda func: func
+
+        def event(self, *args, **kwargs):
+            return lambda func: func
+
+    monkeypatch.setattr("main.App", FakeApp)
+    _build_authorized_app()
+
+    assert seen["client_id"] is None
+    assert seen["bot_token"] is None
+    assert seen["authorize"] is not None
+    assert os.environ.get("SLACK_CLIENT_ID") == "id"
+    assert os.environ.get("SLACK_BOT_TOKEN") == "xoxb-token"
+
+
+def test_success_page_escapes_team_name():
+    from main import _success_page
+
+    page = _success_page("<script>alert(1)</script>")
+
+    assert "&lt;script&gt;alert(1)&lt;/script&gt;" in page
+    assert "<script>alert(1)</script>" not in page
