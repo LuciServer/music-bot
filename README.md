@@ -48,7 +48,7 @@ To serve multiple Slack apps, add more token pairs with `_2`, `_3`, … suffixes
 
 For one Slack app installed in multiple workspaces, set one `SLACK_APP_TOKEN` and one `SLACK_BOT_TOKEN_T<team_id>` per workspace (e.g. `SLACK_BOT_TOKEN_T01234567=xoxb-...`). Bolt resolves the right bot token per event via `team_id`.
 
-To install from Slack's consent screen instead, set `SLACK_CLIENT_ID`, `SLACK_CLIENT_SECRET`, `SLACK_APP_TOKEN`, and `SLACK_REDIRECT_URI`. The bot then serves `/slack/install` and `/slack/oauth_redirect` on `127.0.0.1:SLACK_OAUTH_PORT` (default `27821`), stores each workspace's bot token in `SLACK_INSTALLATIONS_FILE` (`~/.config/music-bot/installations.json`, mode 0600), and `_authorize` resolves it by `team_id`. Expose that port over HTTPS, register `https://<host>/slack/oauth_redirect` as a Redirect URL, and enable distribution in the Slack app.
+To install from Slack's consent screen instead, set `SLACK_CLIENT_ID`, `SLACK_CLIENT_SECRET`, and `SLACK_APP_TOKEN`. The bot binds the Tailscale IP (`tailscale ip -4`) on `SLACK_OAUTH_PORT` (default `27821`), fetches/renews its TLS certificate with `tailscale cert` (run `sudo tailscale set --operator=$USER` once), and serves `https://<tailscale-fqdn>:27821/slack/install` and `/slack/oauth_redirect`. It stores each workspace's bot token in `SLACK_INSTALLATIONS_FILE` (`~/.config/music-bot/installations.json`, mode 0600), and `_authorize` resolves it by `team_id`. Register `https://<tailscale-fqdn>:27821/slack/oauth_redirect` as a Redirect URL and enable distribution in the Slack app. `SLACK_OAUTH_HOST`, `SLACK_OAUTH_CERT`, `SLACK_OAUTH_KEY`, and `SLACK_REDIRECT_URI` are optional overrides.
 
 3. **Install Dependencies (Development):**
    You can run the bot directly during development using `uv`:

@@ -4,6 +4,7 @@ import os
 import re
 import secrets
 import shutil
+import ssl
 import subprocess
 import tempfile
 import threading
@@ -578,8 +579,81 @@ class _OAuthHandler(BaseHTTPRequestHandler):
         )
 
 
+def _tailscale_command(*args):
+    return subprocess.run(
+        ["tailscale", *args], capture_output=True, text=True, timeout=30
+    )
+
+
+def _tailscale_fqdn():
+    try:
+        result = _tailscale_command("status", "--json")
+        if result.returncode != 0:
+            return None
+        data = json.loads(result.stdout)
+        name = str((data.get("Self") or {}).get("DNSName") or "").rstrip(".")
+        return name or None
+    except Exception:
+        return None
+
+
+def _tailscale_ip():
+    try:
+        result = _tailscale_command("ip", "-4")
+        lines = result.stdout.strip().splitlines() if result.returncode == 0 else []
+        return lines[0] if lines else None
+    except Exception:
+        return None
+
+
+def _ensure_tailscale_cert(fqdn, cert_file, key_file):
+    os.makedirs(os.path.dirname(cert_file), exist_ok=True)
+    result = _tailscale_command(
+        "cert", "--cert-file", cert_file, "--key-file", key_file, fqdn
+    )
+    if result.returncode != 0:
+        raise RuntimeError((result.stderr or result.stdout).strip())
+
+
+def _start_cert_renewal(fqdn, cert_file, key_file, context):
+    def renew():
+        while True:
+            time.sleep(12 * 3600)
+            try:
+                _ensure_tailscale_cert(fqdn, cert_file, key_file)
+                context.load_cert_chain(certfile=cert_file, keyfile=key_file)
+                logger.info("OAuth TLS certificate renewed")
+            except Exception as exc:
+                logger.warning(f"OAuth TLS renewal failed: {exc}")
+
+    threading.Thread(target=renew, daemon=True).start()
+
+
 def _start_oauth_server(port):
-    server = ThreadingHTTPServer(("127.0.0.1", port), _OAuthHandler)
+    host = os.environ.get("SLACK_OAUTH_HOST") or _tailscale_ip() or "127.0.0.1"
+    server = ThreadingHTTPServer((host, port), _OAuthHandler)
+    fqdn = _tailscale_fqdn()
+    cert_file = os.environ.get("SLACK_OAUTH_CERT")
+    key_file = os.environ.get("SLACK_OAUTH_KEY")
+    if not (cert_file and key_file) and fqdn:
+        tls_dir = os.path.expanduser("~/.config/music-bot/tls")
+        cert_file = os.path.join(tls_dir, f"{fqdn}.crt")
+        key_file = os.path.join(tls_dir, f"{fqdn}.key")
+    if cert_file and key_file:
+        try:
+            if fqdn:
+                try:
+                    _ensure_tailscale_cert(fqdn, cert_file, key_file)
+                except Exception as exc:
+                    logger.warning(f"tailscale cert fetch failed: {exc}")
+            context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+            context.load_cert_chain(certfile=cert_file, keyfile=key_file)
+            server.socket = context.wrap_socket(server.socket, server_side=True)
+            if fqdn:
+                _start_cert_renewal(fqdn, cert_file, key_file, context)
+            logger.info(f"OAuth server listening on https://{fqdn or host}:{port}")
+        except Exception as exc:
+            logger.error(f"OAuth TLS setup failed: {exc}")
     threading.Thread(target=server.serve_forever, daemon=True).start()
     return server
 
