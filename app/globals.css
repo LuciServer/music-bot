@@ -201,8 +201,32 @@ select:focus-visible { outline: 3px solid var(--lemon); outline-offset: 2px; }
 .toast-success { border-left-color: var(--lemon); }
 .toast-error { border-left-color: #ff6b6b; }
 
+/* Modal */
+@keyframes fade-in { from { opacity: 0; } }
+@keyframes modal-in {
+  from { opacity: 0; transform: translateY(10px) scale(.97); }
+}
+.modal-backdrop {
+  position: fixed; inset: 0; z-index: 60; display: grid; place-items: center;
+  padding: 20px; background: rgba(5, 8, 40, 0.55);
+  -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px);
+  animation: fade-in .18s ease both;
+}
+.modal {
+  width: min(420px, 100%); padding: 20px 22px; border-radius: 16px;
+  background: var(--ink); color: var(--paper);
+  border: 1px solid rgba(251,251,246,.14);
+  box-shadow: 0 30px 70px rgba(5,8,60,.6);
+  animation: modal-in .2s cubic-bezier(.2,.8,.2,1) both;
+}
+.modal h3 { margin: 0 0 8px; font: 700 1.15rem var(--display); }
+.modal p {
+  margin: 0 0 18px; color: rgba(251,251,246,.78); overflow-wrap: anywhere;
+}
+.modal-actions { display: flex; justify-content: flex-end; gap: 10px; flex-wrap: wrap; }
+
 @media (prefers-reduced-motion: reduce) {
-  .page-enter, .toast { animation: none; }
+  .page-enter, .toast, .modal-backdrop, .modal { animation: none; }
   .spinner { animation: spinner-rotate 1.6s linear infinite !important; }
 }
 @media (max-width: 560px) {

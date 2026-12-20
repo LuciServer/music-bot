@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import AddTrackButton from "./AddTrackButton";
+import ConfirmDialog from "./ConfirmDialog";
 import DownloadButton from "./DownloadButton";
 import SearchForm from "./SearchForm";
 import { useToast } from "./Toast";
@@ -15,13 +16,11 @@ export default function PlaylistView({ id, add }) {
   const [addResults, setAddResults] = useState([]);
   const [loading, setLoading] = useState(true);
   const [deleting, setDeleting] = useState(false);
+  const [confirmOpen, setConfirmOpen] = useState(false);
   const [error, setError] = useState("");
 
   async function removePlaylist() {
     if (deleting || !playlist) return;
-    if (!window.confirm(`Delete playlist "${playlist.title}"? This cannot be undone.`)) {
-      return;
-    }
     setDeleting(true);
     try {
       const res = await fetch(`/api/playlists/${encodeURIComponent(id)}`, {
@@ -30,6 +29,7 @@ export default function PlaylistView({ id, add }) {
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Could not delete playlist");
       toast(`Playlist "${playlist.title}" deleted`, "success");
+      setConfirmOpen(false);
       router.push("/playlists");
     } catch (err) {
       toast(err.message, "error");
@@ -66,11 +66,10 @@ export default function PlaylistView({ id, add }) {
           <button
             className="btn danger"
             type="button"
-            onClick={removePlaylist}
+            onClick={() => setConfirmOpen(true)}
             disabled={deleting || loading}
           >
-            {deleting ? <span className="spinner" aria-hidden="true" /> : null}
-            {deleting ? "Deleting" : "Delete playlist"}
+            Delete playlist
           </button>
         ) : null}
       </div>
@@ -140,6 +139,22 @@ export default function PlaylistView({ id, add }) {
           ))}
         </ul>
       ) : null}
+
+      <ConfirmDialog
+        open={confirmOpen}
+        title="Delete playlist"
+        message={
+          playlist
+            ? `Delete "${playlist.title}"? This cannot be undone.`
+            : "Delete this playlist? This cannot be undone."
+        }
+        confirmLabel="Delete playlist"
+        busyLabel="Deleting"
+        danger
+        busy={deleting}
+        onConfirm={removePlaylist}
+        onCancel={() => setConfirmOpen(false)}
+      />
     </>
   );
 }
