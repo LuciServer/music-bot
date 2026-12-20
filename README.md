@@ -94,7 +94,7 @@ Search songs and albums, or paste any Apple Music link (song, album, or playlist
 
 ### Next.js web app (amp-api)
 
-A Next.js app in the repo root adds catalog search (songs/albums/playlists), your Apple Music library/playlists, playlist creation, and adding tracks to playlists, using the same undocumented web `amp-api` approach as gamdl. It proxies downloads to the Python service on `27822` (same hiro queue/Slack bot stay untouched).
+A Next.js 16 app (TypeScript + Tailwind CSS v4) in the repo root adds catalog search (songs/albums), your Apple Music playlists, playlist creation/import, and adding tracks to playlists, using the same undocumented web `amp-api` approach as gamdl. It proxies downloads to the Python service on `27822` (same hiro queue/Slack bot stay untouched).
 
 **Auth — gamdl-style cookies:**
 

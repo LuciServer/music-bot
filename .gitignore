@@ -20,6 +20,7 @@ Music/
 node_modules/
 .next/
 next-env.d.ts
+*.tsbuildinfo
 
 # Apple Music web auth (cookies.txt + derived apple-auth.json)
 config/
