@@ -1,9 +1,12 @@
 import { NextResponse } from "next/server";
+import { authorize } from "../../../lib/auth";
 import { searchCatalog } from "../../../lib/apple-music";
 
 const noStore = { headers: { "Cache-Control": "no-store" } };
 
 export async function GET(request) {
+  const { response } = await authorize(request);
+  if (response) return response;
   try {
     const params = new URL(request.url).searchParams;
     const q = String(params.get("q") || "").trim();

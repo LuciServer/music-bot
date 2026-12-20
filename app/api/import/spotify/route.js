@@ -1,9 +1,14 @@
 import { NextResponse } from "next/server";
+import { authorize } from "../../../../lib/auth";
 import {
   addTracksToPlaylist,
   createPlaylist,
   matchCatalogSong,
 } from "../../../../lib/apple-music";
+import {
+  assignPlaylistOwner,
+  canAccessPlaylist,
+} from "../../../../lib/ownership";
 import { fetchSpotifyPlaylist } from "../../../../lib/spotify";
 
 const CONCURRENCY = 4;
@@ -23,14 +28,19 @@ async function mapLimited(items, limit, worker) {
 }
 
 export async function POST(request) {
+  const { user, response } = await authorize(request);
+  if (response) return response;
   try {
     const body = await request.json();
+    let playlistId = String(body.playlistId || "").trim();
+    if (playlistId && !(await canAccessPlaylist(user, playlistId))) {
+      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    }
     const spotify = await fetchSpotifyPlaylist(body.url);
     if (!spotify.tracks.length) {
       throw new Error("Spotify playlist has no tracks");
     }
 
-    let playlistId = String(body.playlistId || "").trim();
     let created = false;
     if (!playlistId) {
       const createdData = await createPlaylist(
@@ -39,6 +49,7 @@ export async function POST(request) {
       );
       playlistId = createdData?.data?.[0]?.id;
       if (!playlistId) throw new Error("Could not create Apple Music playlist");
+      await assignPlaylistOwner(playlistId, user.id, "spotify");
       created = true;
     }
 
