@@ -4,6 +4,7 @@ A Slack bot that allows users to seamlessly search and download tracks and album
 
 ## Features
 - **Search**: Interactive Slack Block Kit menu powered by the iTunes API (`@MusicBot search Daft Punk`). It includes built-in deduplication for clean results.
+- **Web UI**: Private search-and-download page on your tailnet (`WEB_PORT`, default `27822`).
 - **Download**: Parses Apple Music URLs and initiates background downloads (`@MusicBot download <url>`).
 - **Live Progress**: Replaces the Slack message with an active, real-time downloading progress bar. It dynamically updates states (e.g., Downloading, Decrypting, Muxing).
 - **Graceful Error Handling**: Reports failed tracks and backend errors from hiro's JSON result to Slack, avoiding API rate limits.
@@ -15,7 +16,7 @@ A Slack bot that allows users to seamlessly search and download tracks and album
 - **Backend Downloader**: [Hiro](https://github.com/SyngUp/Hiro) installed and logged in (`hiro login --email <your Apple ID>`). No ffmpeg/gpac needed. Download tuning lives in `hiro.toml`; the output root is `MUSIC_DIR`.
 - **Slack App Tokens**: 
   - An App-Level Token (`xapp-...`) with `connections:write` (Socket Mode).
-  - A Bot Token (`xoxb-...`) with `chat:write` and `app_mentions:read` scopes.
+  - A Bot Token (`xoxb-...`) with `chat:write`, `app_mentions:read`, and `im:write` (for session-expiry DMs) scopes.
 
 ## Installation & Setup
 
@@ -43,6 +44,9 @@ The bot is highly configurable via the `.env` file. Only the Slack tokens are st
 | `SEARCH_RESULT_LIMIT` | Max number of items returned in the Slack search dropdown menu. | `10` |
 | `HIRO_EXECUTABLE_PATH` | Absolute path to the `hiro` binary. Overrides the automatic PATH search. | Auto-detected |
 | `MUSIC_DIR` | Shared music library root (passed to hiro as `-o`). | `/srv/music` |
+| `SLACK_NOTIFY_USER` | Slack member ID to DM when the amp-api session expires. Requires the bot `im:write` scope. | Unset |
+| `WEB_PORT` | Port for the web search/download UI. | `27822` |
+| `WEB_HOST` | Bind address for the web UI. Defaults to the Tailscale IP, then `127.0.0.1`; set `0.0.0.0` for LAN access. | Auto-detected |
 
 To serve multiple Slack apps, add more token pairs with `_2`, `_3`, … suffixes (`SLACK_BOT_TOKEN_2` / `SLACK_APP_TOKEN_2`). Each pair gets its own Socket Mode connection; the download queue and library are shared.
 
@@ -78,3 +82,39 @@ Tag the bot in any channel it has been invited to:
   `@MusicBot download https://music.apple.com/...`
 - **To search for music:**
   `@MusicBot search <query>`
+
+### Web UI
+
+The same process serves a search-and-download page for your network:
+
+- On Tailscale: `https://<tailscale-fqdn>:27822` (uses the same `tailscale cert` TLS setup as the OAuth server, when available), or `http://127.0.0.1:27822` without Tailscale.
+- Plain LAN without Tailscale: set `WEB_HOST=0.0.0.0` and open `http://<lan-ip>:27822`.
+
+Search songs and albums, or paste any Apple Music link (song, album, or playlist share link), and click a result to start a hiro download; the page polls job progress. Apple's public search API has no playlist entity, so playlists are added by pasting their link. Downloads share the same `MUSIC_DIR` and hiro queue as Slack. Only `https://music.apple.com` URLs are accepted.
+
+### Next.js web app (amp-api)
+
+A Next.js app in the repo root adds catalog search (songs/albums/playlists), your Apple Music library/playlists, playlist creation, and adding tracks to playlists, using the same undocumented web `amp-api` approach as gamdl. It proxies downloads to the Python service on `27822` (same hiro queue/Slack bot stay untouched).
+
+**Auth — gamdl-style cookies:**
+
+1. Log in at `music.apple.com` and export cookies in Netscape format (Firefox "Export Cookies" or Chromium "Get cookies.txt LOCALLY").
+2. Save as `config/cookies.txt` (folder is gitignored).
+3. On first request the app extracts the `media-user-token` cookie, discovers the web-player developer token, and caches both in `config/apple-auth.json` (mode 0600, gitignored). Re-export `cookies.txt` if Apple rejects the session.
+
+**Run:**
+
+```bash
+npm install
+# .env: DOWNLOADER_URL=https://<tailscale-fqdn>:27822  (and optional APPLE_STOREFRONT=us)
+npm run build
+npm start            # add -H <tailscale-ip> -p 3000 to bind the tailnet
+```
+
+Routes: `/` (Home) catalog search for songs and albums plus Recommended (saved songs) with download buttons; `/playlists` saved playlists plus playlist creation; `/playlists/<id>` playlist tracks, add songs, and downloads. `npm test` runs the cookie/JWT tests.
+
+Note: amp-api playlist mutations (`POST /v1/me/library/playlists`, `.../tracks`) are undocumented and may need header tweaks if Apple changes them; library items only show a download button when a catalog link/id is available.
+
+Caching: search/library/playlist API responses are cached in memory for `APPLE_CACHE_TTL_MS` (default 5 min). The Playlists page has a **Sync** button that forces a refresh (`/api/library?refresh=1`); creating a playlist or adding a track invalidates the library/playlist cache automatically.
+
+Session expiry: when amp-api returns 401/403, the Next app calls `POST /api/notify` on the Python service, which DMs `SLACK_NOTIFY_USER` once per expired token. Set `SLACK_NOTIFY_USER` to your Slack member ID (Slack profile → more → Copy member ID) and ensure the bot has `im:write` (reinstall via `/slack/install` if using OAuth, or add the scope to the Slack app for static tokens).
