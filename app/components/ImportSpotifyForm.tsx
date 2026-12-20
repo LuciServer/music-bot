@@ -2,9 +2,11 @@
 
 import { useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
+import { Loader2Icon, UploadIcon } from "lucide-react";
 import Input from "./Input";
 import Select from "./Select";
 import { useToast } from "./Toast";
+import { Button } from "./ui/button";
 import type { LibraryPlaylist } from "../../lib/types";
 
 interface ImportSpotifyFormProps {
@@ -19,10 +21,14 @@ export default function ImportSpotifyForm({
   const router = useRouter();
   const toast = useToast();
   const [url, setUrl] = useState("");
-  const [target, setTarget] = useState("");
+  const [target, setTarget] = useState("new");
   const [busy, setBusy] = useState(false);
 
   const locked = busy || disabled;
+  const options = [
+    { value: "new", label: "New playlist" },
+    ...playlists.map((p) => ({ value: p.id, label: p.title })),
+  ];
 
   async function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -32,7 +38,10 @@ export default function ImportSpotifyForm({
       const res = await fetch("/api/import/spotify", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ url: url.trim(), playlistId: target }),
+        body: JSON.stringify({
+          url: url.trim(),
+          playlistId: target === "new" ? "" : target,
+        }),
       });
       const data = (await res.json()) as {
         playlistId?: string;
@@ -75,23 +84,20 @@ export default function ImportSpotifyForm({
         disabled={locked}
       />
       <Select
-        name="playlistId"
         value={target}
-        onChange={(event) => setTarget(event.target.value)}
+        onValueChange={setTarget}
+        options={options}
         disabled={locked}
         aria-label="Target playlist"
-      >
-        <option value="">New playlist</option>
-        {playlists.map((p) => (
-          <option key={p.id} value={p.id}>
-            {p.title}
-          </option>
-        ))}
-      </Select>
-      <button className="btn" type="submit" disabled={locked}>
-        {busy ? <span className="spinner" aria-hidden="true" /> : null}
+      />
+      <Button type="submit" disabled={locked} className="h-11">
+        {busy ? (
+          <Loader2Icon className="size-4 animate-spin" />
+        ) : (
+          <UploadIcon className="size-4" />
+        )}
         {busy ? "Importing" : "Import from Spotify"}
-      </button>
+      </Button>
     </form>
   );
 }

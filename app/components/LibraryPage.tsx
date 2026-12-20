@@ -1,10 +1,12 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { Loader2Icon, RefreshCwIcon } from "lucide-react";
 import CreatePlaylistForm from "./CreatePlaylistForm";
 import ImportSpotifyForm from "./ImportSpotifyForm";
 import PlaylistsView from "./PlaylistsView";
 import { useToast } from "./Toast";
+import { Button } from "./ui/button";
 import type { LibraryData } from "../../lib/types";
 
 export default function LibraryPage() {
@@ -54,15 +56,19 @@ export default function LibraryPage() {
           Your <span className="text-lemon">playlists</span>
         </h1>
         {!error ? (
-          <button
-            className="btn"
+          <Button
+            variant="outline"
             type="button"
             onClick={() => load(true)}
             disabled={loading || syncing}
           >
-            {syncing ? <span className="spinner" aria-hidden="true" /> : null}
+            {syncing ? (
+              <Loader2Icon className="size-4 animate-spin" />
+            ) : (
+              <RefreshCwIcon className="size-4" />
+            )}
             {syncing ? "Syncing" : "Sync"}
-          </button>
+          </Button>
         ) : null}
       </div>
       {error ? (
@@ -91,7 +97,7 @@ export default function LibraryPage() {
               role="status"
               aria-live="polite"
             >
-              <span className="spinner spinner-lg" aria-hidden="true" />
+              <Loader2Icon className="size-8 animate-spin text-lemon" />
               <span>Loading…</span>
             </div>
           ) : lib ? (

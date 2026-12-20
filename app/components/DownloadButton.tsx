@@ -1,8 +1,10 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import type { DownloadJob } from "../../lib/types";
+import { DownloadIcon, Loader2Icon } from "lucide-react";
 import { useToast } from "./Toast";
+import { Button } from "./ui/button";
+import type { DownloadJob } from "../../lib/types";
 
 export default function DownloadButton({ url }: { url: string | null }) {
   const toast = useToast();
@@ -70,14 +72,18 @@ export default function DownloadButton({ url }: { url: string | null }) {
 
   return (
     <div className="flex items-center">
-      <button className="btn" type="button" onClick={start} disabled={running}>
-        {running ? <span className="spinner" aria-hidden="true" /> : null}
+      <Button type="button" size="sm" onClick={start} disabled={running}>
+        {running ? (
+          <Loader2Icon className="size-4 animate-spin" />
+        ) : (
+          <DownloadIcon className="size-4" />
+        )}
         {starting
           ? "Starting"
           : job && !job.done
             ? `${job.state} ${job.progress}%`
             : "Download"}
-      </button>
+      </Button>
     </div>
   );
 }

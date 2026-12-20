@@ -1,10 +1,12 @@
 "use client";
 
 import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { Loader2Icon } from "lucide-react";
 import ConfirmDialog from "./ConfirmDialog";
 import Input from "./Input";
 import Select from "./Select";
 import { useToast } from "./Toast";
+import { Button } from "./ui/button";
 
 interface UserRow {
   id: string;
@@ -12,6 +14,11 @@ interface UserRow {
   role: "admin" | "member";
   disabled: boolean;
 }
+
+const ROLE_OPTIONS = [
+  { value: "member", label: "Member" },
+  { value: "admin", label: "Admin" },
+];
 
 export default function AdminUsersPage() {
   const toast = useToast();
@@ -145,21 +152,18 @@ export default function AdminUsersPage() {
           disabled={busy}
         />
         <Select
-          name="role"
           value={role}
-          onChange={(event) =>
-            setRole(event.target.value === "admin" ? "admin" : "member")
+          onValueChange={(value) =>
+            setRole(value === "admin" ? "admin" : "member")
           }
+          options={ROLE_OPTIONS}
           disabled={busy}
           aria-label="Role"
-        >
-          <option value="member">Member</option>
-          <option value="admin">Admin</option>
-        </Select>
-        <button className="btn" type="submit" disabled={busy}>
-          {busy ? <span className="spinner" aria-hidden="true" /> : null}
+        />
+        <Button type="submit" disabled={busy} className="h-11">
+          {busy ? <Loader2Icon className="size-4 animate-spin" /> : null}
           {busy ? "Creating" : "Create user"}
-        </button>
+        </Button>
       </form>
 
       <h2 className="mb-2.5 mt-7 font-display text-lg font-bold text-lemon">
@@ -171,7 +175,7 @@ export default function AdminUsersPage() {
           role="status"
           aria-live="polite"
         >
-          <span className="spinner spinner-lg" aria-hidden="true" />
+          <Loader2Icon className="size-8 animate-spin text-lemon" />
           <span>Loading…</span>
         </div>
       ) : (
@@ -190,28 +194,27 @@ export default function AdminUsersPage() {
               <div className="flex flex-wrap items-center gap-2">
                 <Select
                   value={u.role}
-                  onChange={(event) =>
-                    updateUser(u.id, { role: event.target.value })
-                  }
+                  onValueChange={(value) => updateUser(u.id, { role: value })}
+                  options={ROLE_OPTIONS}
                   aria-label={`Role for ${u.username}`}
-                >
-                  <option value="member">Member</option>
-                  <option value="admin">Admin</option>
-                </Select>
-                <button
-                  className="btn"
+                  className="h-9 min-w-[130px] px-3"
+                />
+                <Button
+                  variant="outline"
+                  size="sm"
                   type="button"
                   onClick={() => updateUser(u.id, { disabled: !u.disabled })}
                 >
                   {u.disabled ? "Enable" : "Disable"}
-                </button>
-                <button
-                  className="btn btn-danger"
+                </Button>
+                <Button
+                  variant="destructive"
+                  size="sm"
                   type="button"
                   onClick={() => setPendingDelete(u)}
                 >
                   Delete
-                </button>
+                </Button>
               </div>
             </li>
           ))}

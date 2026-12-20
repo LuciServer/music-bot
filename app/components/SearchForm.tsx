@@ -2,7 +2,9 @@
 
 import { useEffect, useState, useTransition, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
+import { Loader2Icon, SearchIcon } from "lucide-react";
 import Input from "./Input";
+import { Button } from "./ui/button";
 
 interface SearchFormProps {
   action?: string;
@@ -60,10 +62,14 @@ export default function SearchForm({
         autoFocus={autoFocus}
         disabled={isBusy}
       />
-      <button className="btn px-5 py-3 text-base" type="submit" disabled={isBusy}>
-        {isBusy ? <span className="spinner" aria-hidden="true" /> : null}
+      <Button type="submit" disabled={isBusy} className="h-11 px-5 text-base">
+        {isBusy ? (
+          <Loader2Icon className="size-4 animate-spin" />
+        ) : (
+          <SearchIcon className="size-4" />
+        )}
         {isBusy ? "Searching" : "Search"}
-      </button>
+      </Button>
     </form>
   );
 }

@@ -1,4 +1,28 @@
 @import "tailwindcss";
+@import "tw-animate-css";
+
+:root {
+  --radius: 0.75rem;
+  --background: #0b1030;
+  --foreground: #fbfbf6;
+  --card: #0b1030;
+  --card-foreground: #fbfbf6;
+  --popover: #0b1030;
+  --popover-foreground: #fbfbf6;
+  --primary: #f4ff5c;
+  --primary-foreground: #0b1030;
+  --secondary: #1a27c9;
+  --secondary-foreground: #fbfbf6;
+  --muted: rgba(251, 251, 246, 0.08);
+  --muted-foreground: rgba(251, 251, 246, 0.65);
+  --accent: #1a27c9;
+  --accent-foreground: #fbfbf6;
+  --destructive: #ff6b6b;
+  --destructive-foreground: #0b1030;
+  --border: rgba(251, 251, 246, 0.2);
+  --input: rgba(251, 251, 246, 0.2);
+  --ring: #f4ff5c;
+}
 
 @theme inline {
   --color-blue: #2a3cff;
@@ -6,29 +30,37 @@
   --color-lemon: #f4ff5c;
   --color-paper: #fbfbf6;
   --color-ink: #0b1030;
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
   --font-display: "Bricolage Grotesque", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
   --font-body: ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
   --font-mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
   --animate-page-in: page-in 0.24s ease both;
-  --animate-toast-in: toast-in 0.25s cubic-bezier(0.2, 0.8, 0.2, 1) both;
-  --animate-modal-fade: fade-in 0.18s ease both;
-  --animate-modal-in: modal-in 0.2s cubic-bezier(0.2, 0.8, 0.2, 1) both;
 }
 
 @keyframes page-in {
   from { opacity: 0; transform: translateY(8px); }
-}
-@keyframes toast-in {
-  from { opacity: 0; transform: translateY(14px) scale(0.97); }
-}
-@keyframes fade-in {
-  from { opacity: 0; }
-}
-@keyframes modal-in {
-  from { opacity: 0; transform: translateY(10px) scale(0.97); }
-}
-@keyframes spinner-rotate {
-  to { transform: rotate(360deg); }
 }
 
 @layer base {
@@ -38,46 +70,13 @@
   input::placeholder {
     @apply text-paper/50;
   }
-  :is(input, select, button, a):focus-visible {
+  a:focus-visible {
     @apply outline-[3px] outline-offset-2 outline-lemon;
   }
 }
 
-@layer components {
-  .btn {
-    @apply inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-full border-0 bg-paper px-4 py-2.5 text-sm font-semibold text-ink transition hover:bg-lemon active:scale-95 disabled:cursor-default disabled:opacity-70;
-  }
-  .btn-danger {
-    @apply border border-red-400/50 bg-red-400/20 text-red-200 hover:bg-red-500 hover:text-ink;
-  }
-  .btn-small {
-    @apply px-3 py-1 text-xs;
-  }
-  .spinner {
-    display: inline-block;
-    width: 1em;
-    height: 1em;
-    flex: none;
-    border: 2px solid color-mix(in srgb, currentColor 26%, transparent);
-    border-top-color: currentColor;
-    border-radius: 50%;
-    animation: spinner-rotate 0.75s linear infinite;
-  }
-  .spinner-lg {
-    width: 34px;
-    height: 34px;
-    border-width: 3px;
-  }
-}
-
 @media (prefers-reduced-motion: reduce) {
-  .animate-page-in,
-  .animate-toast-in,
-  .animate-modal-fade,
-  .animate-modal-in {
+  .animate-page-in {
     animation: none;
-  }
-  .spinner {
-    animation: spinner-rotate 1.6s linear infinite;
   }
 }

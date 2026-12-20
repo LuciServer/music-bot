@@ -1,16 +1,66 @@
-import type { SelectHTMLAttributes } from "react";
+"use client";
+
+import { cn } from "../../lib/utils";
+import {
+  Select as UiSelect,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "./ui/select";
+
+export interface SelectOption {
+  value: string;
+  label: string;
+}
+
+interface SelectProps {
+  value?: string;
+  onValueChange?: (value: string) => void;
+  options: SelectOption[];
+  placeholder?: string;
+  disabled?: boolean;
+  name?: string;
+  id?: string;
+  className?: string;
+  "aria-label"?: string;
+}
 
 export default function Select({
-  className = "",
-  children,
-  ...props
-}: SelectHTMLAttributes<HTMLSelectElement>) {
+  value,
+  onValueChange,
+  options,
+  placeholder = "Select",
+  disabled,
+  name,
+  id,
+  className,
+  ...rest
+}: SelectProps) {
   return (
-    <select
-      className={`max-w-60 rounded-2xl border border-paper/20 bg-ink px-3.5 py-2.5 text-[0.95rem] font-medium text-paper shadow-[0_20px_50px_rgba(5,8,60,0.35)] transition focus-visible:outline-[3px] focus-visible:outline-offset-2 focus-visible:outline-lemon disabled:opacity-60 ${className}`}
-      {...props}
+    <UiSelect
+      value={value}
+      onValueChange={onValueChange}
+      disabled={disabled}
+      name={name}
     >
-      {children}
-    </select>
+      <SelectTrigger
+        id={id}
+        aria-label={rest["aria-label"]}
+        className={cn(
+          "h-11 min-w-[180px] max-w-60 rounded-xl border-paper/20 bg-ink text-paper data-[placeholder]:text-paper/50",
+          className,
+        )}
+      >
+        <SelectValue placeholder={placeholder} />
+      </SelectTrigger>
+      <SelectContent className="rounded-xl border-paper/15 bg-ink text-paper">
+        {options.map((option) => (
+          <SelectItem key={option.value} value={option.value}>
+            {option.label}
+          </SelectItem>
+        ))}
+      </SelectContent>
+    </UiSelect>
   );
 }

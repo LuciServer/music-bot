@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { Loader2Icon } from "lucide-react";
 import DownloadButton from "./DownloadButton";
 import SearchForm from "./SearchForm";
 import ViewToggle from "./ViewToggle";
@@ -24,7 +25,7 @@ function MediaList({
         {items.map((item) => (
           <li
             key={`${kind}-${item.id}`}
-            className="grid gap-1.5 rounded-2xl bg-ink p-2.5 shadow-[0_20px_50px_rgba(5,8,60,0.35)] transition hover:-translate-y-0.5 hover:bg-[#121848] [&_.btn]:w-full"
+            className="grid gap-1.5 rounded-2xl bg-ink p-2.5 shadow-[0_20px_50px_rgba(5,8,60,0.35)] transition hover:-translate-y-0.5 hover:bg-[#121848] [&_button]:w-full"
           >
             {item.artwork ? (
               <img
@@ -201,7 +202,7 @@ export default function SearchPage({ q }: { q: string }) {
           role="status"
           aria-live="polite"
         >
-          <span className="spinner spinner-lg" aria-hidden="true" />
+          <Loader2Icon className="size-8 animate-spin text-lemon" />
           <span>Loading…</span>
         </div>
       ) : results ? (

@@ -3,11 +3,13 @@
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { Loader2Icon, Trash2Icon } from "lucide-react";
 import AddTrackButton from "./AddTrackButton";
 import ConfirmDialog from "./ConfirmDialog";
 import DownloadButton from "./DownloadButton";
 import SearchForm from "./SearchForm";
 import { useToast } from "./Toast";
+import { Button } from "./ui/button";
 import type { MediaItem, PlaylistDetail } from "../../lib/types";
 
 interface PlaylistViewProps {
@@ -81,14 +83,15 @@ export default function PlaylistView({ id, add }: PlaylistViewProps) {
           {playlist ? playlist.title : "Playlist"}
         </h1>
         {playlist ? (
-          <button
-            className="btn btn-danger"
+          <Button
+            variant="destructive"
             type="button"
             onClick={() => setConfirmOpen(true)}
             disabled={deleting || loading}
           >
+            <Trash2Icon className="size-4" />
             Delete playlist
-          </button>
+          </Button>
         ) : null}
       </div>
       <p className="mb-5 max-w-[50ch] text-paper/80">
@@ -109,7 +112,7 @@ export default function PlaylistView({ id, add }: PlaylistViewProps) {
           role="status"
           aria-live="polite"
         >
-          <span className="spinner spinner-lg" aria-hidden="true" />
+          <Loader2Icon className="size-8 animate-spin text-lemon" />
           <span>Loading…</span>
         </div>
       ) : playlist ? (

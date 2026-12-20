@@ -2,7 +2,9 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import { Loader2Icon, PlusIcon } from "lucide-react";
 import { useToast } from "./Toast";
+import { Button } from "./ui/button";
 
 interface AddTrackButtonProps {
   playlistId: string;
@@ -46,9 +48,13 @@ export default function AddTrackButton({
   }
 
   return (
-    <button className="btn" type="button" onClick={add} disabled={busy}>
-      {busy ? <span className="spinner" aria-hidden="true" /> : null}
+    <Button type="button" size="sm" onClick={add} disabled={busy}>
+      {busy ? (
+        <Loader2Icon className="size-4 animate-spin" />
+      ) : (
+        <PlusIcon className="size-4" />
+      )}
       {busy ? "Adding" : "Add"}
-    </button>
+    </Button>
   );
 }

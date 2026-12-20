@@ -2,7 +2,9 @@
 
 import { useEffect, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
+import { Loader2Icon } from "lucide-react";
 import Input from "./Input";
+import { Button } from "./ui/button";
 
 export default function LoginPage() {
   const router = useRouter();
@@ -59,11 +61,11 @@ export default function LoginPage() {
           role="status"
           aria-live="polite"
         >
-          <span className="spinner spinner-lg" aria-hidden="true" />
+          <Loader2Icon className="size-8 animate-spin text-lemon" />
           <span>Loading…</span>
         </div>
       ) : (
-        <div className="mt-5 w-full max-w-[420px] rounded-2xl bg-ink p-5 shadow-[0_20px_50px_rgba(5,8,60,0.35)]">
+        <div className="mt-5 w-full min-w-[324px] max-w-[420px] rounded-2xl border border-paper/10 bg-ink p-5 shadow-[0_20px_50px_rgba(5,8,60,0.35)]">
           <form className="grid gap-2.5" onSubmit={onSubmit}>
             <label htmlFor="username" className="text-sm text-paper/75">
               Username
@@ -92,10 +94,10 @@ export default function LoginPage() {
               required
               disabled={busy}
             />
-            <button className="btn mt-1.5" type="submit" disabled={busy}>
-              {busy ? <span className="spinner" aria-hidden="true" /> : null}
+            <Button className="mt-1.5 h-11" type="submit" disabled={busy}>
+              {busy ? <Loader2Icon className="size-4 animate-spin" /> : null}
               {busy ? "Please wait" : "Sign in"}
-            </button>
+            </Button>
           </form>
           {error ? (
             <p className="mt-4 rounded-xl border border-red-400/40 bg-red-400/15 px-4 py-3.5 break-words">

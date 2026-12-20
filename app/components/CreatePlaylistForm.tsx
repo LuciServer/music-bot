@@ -2,8 +2,10 @@
 
 import { useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
+import { Loader2Icon, PlusIcon } from "lucide-react";
 import Input from "./Input";
 import { useToast } from "./Toast";
+import { Button } from "./ui/button";
 
 interface CreatePlaylistFormProps {
   disabled?: boolean;
@@ -70,10 +72,14 @@ export default function CreatePlaylistForm({
         onChange={(event) => setDescription(event.target.value)}
         disabled={locked}
       />
-      <button className="btn" type="submit" disabled={locked}>
-        {busy ? <span className="spinner" aria-hidden="true" /> : null}
+      <Button type="submit" disabled={locked} className="h-11">
+        {busy ? (
+          <Loader2Icon className="size-4 animate-spin" />
+        ) : (
+          <PlusIcon className="size-4" />
+        )}
         {busy ? "Creating" : "Create playlist"}
-      </button>
+      </Button>
     </form>
   );
 }

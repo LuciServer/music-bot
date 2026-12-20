@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
+import { Button } from "./ui/button";
 
 interface NavUser {
   username: string;
@@ -88,9 +89,15 @@ export default function Nav() {
         {user ? (
           <div className="flex items-center gap-2.5 text-sm text-paper/75">
             <span>{user.username}</span>
-            <button className="btn btn-small" type="button" onClick={logout}>
+            <Button
+              variant="ghost"
+              size="sm"
+              type="button"
+              onClick={logout}
+              className="text-paper/75 hover:bg-paper/10 hover:text-paper"
+            >
               Log out
-            </button>
+            </Button>
           </div>
         ) : null}
       </div>
