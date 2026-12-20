@@ -2,15 +2,40 @@
 
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import AddTrackButton from "./AddTrackButton";
 import DownloadButton from "./DownloadButton";
 import SearchForm from "./SearchForm";
+import { useToast } from "./Toast";
 
 export default function PlaylistView({ id, add }) {
+  const router = useRouter();
+  const toast = useToast();
   const [playlist, setPlaylist] = useState(null);
   const [addResults, setAddResults] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [deleting, setDeleting] = useState(false);
   const [error, setError] = useState("");
+
+  async function removePlaylist() {
+    if (deleting || !playlist) return;
+    if (!window.confirm(`Delete playlist "${playlist.title}"? This cannot be undone.`)) {
+      return;
+    }
+    setDeleting(true);
+    try {
+      const res = await fetch(`/api/playlists/${encodeURIComponent(id)}`, {
+        method: "DELETE",
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Could not delete playlist");
+      toast(`Playlist "${playlist.title}" deleted`, "success");
+      router.push("/playlists");
+    } catch (err) {
+      toast(err.message, "error");
+      setDeleting(false);
+    }
+  }
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -35,7 +60,20 @@ export default function PlaylistView({ id, add }) {
 
   return (
     <>
-      <h1>{playlist ? playlist.title : "Playlist"}</h1>
+      <div className="row-between">
+        <h1>{playlist ? playlist.title : "Playlist"}</h1>
+        {playlist ? (
+          <button
+            className="btn danger"
+            type="button"
+            onClick={removePlaylist}
+            disabled={deleting || loading}
+          >
+            {deleting ? <span className="spinner" aria-hidden="true" /> : null}
+            {deleting ? "Deleting" : "Delete playlist"}
+          </button>
+        ) : null}
+      </div>
       <p className="lede">
         <Link href="/playlists">← Playlists</Link>
         {playlist?.description ? ` — ${playlist.description}` : ""}

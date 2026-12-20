@@ -59,8 +59,20 @@ input[type="search"], input[type="text"] {
 }
 input::placeholder { color: rgba(251,251,246,.5); }
 input:focus-visible { outline: 3px solid var(--lemon); outline-offset: 2px; }
-input:disabled { opacity: .6; }
+input:disabled, select:disabled { opacity: .6; }
+select {
+  padding: 13px 14px; border-radius: 14px; max-width: 240px;
+  border: 1px solid rgba(251,251,246,.22); background: var(--ink);
+  color: var(--paper); font: 500 .95rem var(--body);
+  box-shadow: 0 20px 50px rgba(5,8,60,.35);
+}
+select:focus-visible { outline: 3px solid var(--lemon); outline-offset: 2px; }
 .btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
+.btn.danger {
+  background: rgba(255,107,107,.18); color: #ffb3b3;
+  border: 1px solid rgba(255,107,107,.45);
+}
+.btn.danger:hover:not(:disabled) { background: #ff6b6b; color: var(--ink); }
 .btn.search-btn { padding: 13px 22px; font-size: 1rem; }
 .btn:disabled { opacity: .7; cursor: default; }
 .inline-form input { max-width: 280px; }

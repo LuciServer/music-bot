@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import CreatePlaylistForm from "./CreatePlaylistForm";
+import ImportSpotifyForm from "./ImportSpotifyForm";
 import PlaylistsView from "./PlaylistsView";
 import { useToast } from "./Toast";
 
@@ -69,6 +70,12 @@ export default function LibraryPage() {
         <>
           <h2>New playlist</h2>
           <CreatePlaylistForm disabled={loading} />
+
+          <h2>Import from Spotify</h2>
+          <ImportSpotifyForm
+            playlists={lib?.playlists || []}
+            disabled={loading || syncing}
+          />
 
           {loading ? (
             <div className="loading" role="status" aria-live="polite">

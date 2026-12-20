@@ -115,6 +115,8 @@ Routes: `/` (Home) catalog search for songs and albums plus Recommended (saved s
 
 Note: amp-api playlist mutations (`POST /v1/me/library/playlists`, `.../tracks`) are undocumented and may need header tweaks if Apple changes them; library items only show a download button when a catalog link/id is available.
 
+Spotify import: on `/playlists`, paste a public Spotify playlist link/URI/ID and pick **New playlist** or an existing playlist; each Spotify track is matched via Apple catalog search and added in batches (toast shows matched/total). Without `SPOTIFY_CLIENT_ID`/`SPOTIFY_CLIENT_SECRET` it reads Spotify's public embed page (first 50 tracks); setting free Spotify Web API client credentials enables full playlists up to 200 tracks. A playlist can be deleted from its detail page (`DELETE /api/playlists/<id>`, confirmation required).
+
 Caching: search/library/playlist API responses are cached in memory for `APPLE_CACHE_TTL_MS` (default 5 min). The Playlists page has a **Sync** button that forces a refresh (`/api/library?refresh=1`); creating a playlist or adding a track invalidates the library/playlist cache automatically.
 
 Session expiry: when amp-api returns 401/403, the Next app calls `POST /api/notify` on the Python service, which DMs `SLACK_NOTIFY_USER` once per expired token. Set `SLACK_NOTIFY_USER` to your Slack member ID (Slack profile → more → Copy member ID) and ensure the bot has `im:write` (reinstall via `/slack/install` if using OAuth, or add the scope to the Slack app for static tokens).

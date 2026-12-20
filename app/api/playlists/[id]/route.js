@@ -1,5 +1,9 @@
 import { NextResponse } from "next/server";
-import { getLibraryPlaylist, searchCatalog } from "../../../../lib/apple-music";
+import {
+  deletePlaylist,
+  getLibraryPlaylist,
+  searchCatalog,
+} from "../../../../lib/apple-music";
 
 export async function GET(request, { params }) {
   try {
@@ -12,5 +16,15 @@ export async function GET(request, { params }) {
     return NextResponse.json({ playlist, addResults });
   } catch (err) {
     return NextResponse.json({ error: err.message }, { status: 502 });
+  }
+}
+
+export async function DELETE(_request, { params }) {
+  try {
+    const { id } = await params;
+    await deletePlaylist(id);
+    return NextResponse.json({ ok: true });
+  } catch (err) {
+    return NextResponse.json({ error: err.message }, { status: 400 });
   }
 }
