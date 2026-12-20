@@ -1,4 +1,5 @@
 import Nav from "./components/Nav";
+import Shell from "./components/Shell";
 import ToastProvider from "./components/Toast";
 import "../templates/shared.css";
 import "./globals.css";
@@ -27,7 +28,7 @@ export default function RootLayout({ children }) {
               </div>
             </div>
             <Nav />
-            <main className="shell">{children}</main>
+            <Shell>{children}</Shell>
           </div>
         </ToastProvider>
       </body>

@@ -2,6 +2,7 @@
 
 import { useEffect, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
+import Input from "./Input";
 
 export default function SearchForm({
   action = "/",
@@ -37,7 +38,7 @@ export default function SearchForm({
       <label className="sr-only" htmlFor={id}>
         {label}
       </label>
-      <input
+      <Input
         className="search-input"
         id={id}
         name={param}

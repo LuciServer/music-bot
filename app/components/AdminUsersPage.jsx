@@ -2,6 +2,8 @@
 
 import { useCallback, useEffect, useState } from "react";
 import ConfirmDialog from "./ConfirmDialog";
+import Input from "./Input";
+import Select from "./Select";
 import { useToast } from "./Toast";
 
 export default function AdminUsersPage() {
@@ -104,7 +106,7 @@ export default function AdminUsersPage() {
 
       <h2>New user</h2>
       <form className="inline-form" onSubmit={onCreate}>
-        <input
+        <Input
           name="username"
           type="text"
           placeholder="Username"
@@ -113,7 +115,7 @@ export default function AdminUsersPage() {
           required
           disabled={busy}
         />
-        <input
+        <Input
           name="password"
           type="password"
           placeholder="Password (6+ chars)"
@@ -123,7 +125,7 @@ export default function AdminUsersPage() {
           minLength={6}
           disabled={busy}
         />
-        <select
+        <Select
           name="role"
           value={role}
           onChange={(event) => setRole(event.target.value)}
@@ -132,7 +134,7 @@ export default function AdminUsersPage() {
         >
           <option value="member">Member</option>
           <option value="admin">Admin</option>
-        </select>
+        </Select>
         <button className="btn" type="submit" disabled={busy}>
           {busy ? <span className="spinner" aria-hidden="true" /> : null}
           {busy ? "Creating" : "Create user"}
@@ -156,7 +158,7 @@ export default function AdminUsersPage() {
                 </small>
               </div>
               <div className="user-actions">
-                <select
+                <Select
                   value={u.role}
                   onChange={(event) =>
                     updateUser(u.id, { role: event.target.value })
@@ -165,7 +167,7 @@ export default function AdminUsersPage() {
                 >
                   <option value="member">Member</option>
                   <option value="admin">Admin</option>
-                </select>
+                </Select>
                 <button
                   className="btn"
                   type="button"

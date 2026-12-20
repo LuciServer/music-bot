@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import Input from "./Input";
 import { useToast } from "./Toast";
 
 export default function CreatePlaylistForm({ disabled = false }) {
@@ -43,7 +44,7 @@ export default function CreatePlaylistForm({ disabled = false }) {
 
   return (
     <form className="inline-form" onSubmit={onSubmit}>
-      <input
+      <Input
         name="name"
         type="text"
         placeholder="Playlist name"
@@ -52,7 +53,7 @@ export default function CreatePlaylistForm({ disabled = false }) {
         required
         disabled={locked}
       />
-      <input
+      <Input
         name="description"
         type="text"
         placeholder="Description (optional)"

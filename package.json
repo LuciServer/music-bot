@@ -6,7 +6,8 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "test": "node --test"
+    "test": "node --test",
+    "seed-admin": "node scripts/seed-admin.mjs"
   },
   "dependencies": {
     "mongodb": "^7.10.1",

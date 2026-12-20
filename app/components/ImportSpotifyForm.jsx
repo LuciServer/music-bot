@@ -2,6 +2,8 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import Input from "./Input";
+import Select from "./Select";
 import { useToast } from "./Toast";
 
 export default function ImportSpotifyForm({ playlists = [], disabled = false }) {
@@ -43,7 +45,7 @@ export default function ImportSpotifyForm({ playlists = [], disabled = false }) 
 
   return (
     <form className="inline-form" onSubmit={onSubmit}>
-      <input
+      <Input
         type="text"
         name="url"
         placeholder="Spotify playlist link or ID"
@@ -52,7 +54,7 @@ export default function ImportSpotifyForm({ playlists = [], disabled = false }) 
         required
         disabled={locked}
       />
-      <select
+      <Select
         name="playlistId"
         value={target}
         onChange={(event) => setTarget(event.target.value)}
@@ -65,7 +67,7 @@ export default function ImportSpotifyForm({ playlists = [], disabled = false }) 
             {p.title}
           </option>
         ))}
-      </select>
+      </Select>
       <button className="btn" type="submit" disabled={locked}>
         {busy ? <span className="spinner" aria-hidden="true" /> : null}
         {busy ? "Importing" : "Import from Spotify"}

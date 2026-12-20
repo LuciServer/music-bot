@@ -2,10 +2,11 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
+import Input from "./Input";
 
 export default function LoginPage() {
   const router = useRouter();
-  const [mode, setMode] = useState("loading");
+  const [checking, setChecking] = useState(true);
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
@@ -15,20 +16,11 @@ export default function LoginPage() {
     let cancelled = false;
     fetch("/api/auth/me", { cache: "no-store" })
       .then((res) => {
-        if (res.ok) {
-          router.replace("/");
-          return null;
-        }
-        return fetch("/api/auth/status", { cache: "no-store" }).then((r) =>
-          r.json(),
-        );
+        if (res.ok && !cancelled) router.replace("/");
       })
-      .then((data) => {
-        if (cancelled || !data) return;
-        setMode(data.needsSetup ? "setup" : "login");
-      })
-      .catch(() => {
-        if (!cancelled) setMode("login");
+      .catch(() => {})
+      .finally(() => {
+        if (!cancelled) setChecking(false);
       });
     return () => {
       cancelled = true;
@@ -37,12 +29,11 @@ export default function LoginPage() {
 
   async function onSubmit(event) {
     event.preventDefault();
-    if (busy || mode === "loading") return;
+    if (busy || checking) return;
     setBusy(true);
     setError("");
     try {
-      const endpoint = mode === "setup" ? "/api/auth/setup" : "/api/auth/login";
-      const res = await fetch(endpoint, {
+      const res = await fetch("/api/auth/login", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ username, password }),
@@ -60,31 +51,18 @@ export default function LoginPage() {
   return (
     <>
       <h1>
-        {mode === "setup" ? (
-          <>
-            Create <span className="accent">admin</span>
-          </>
-        ) : (
-          <>
-            Sign <span className="accent">in</span>
-          </>
-        )}
+        Sign <span className="accent">in</span>
       </h1>
-      {mode === "loading" ? (
+      {checking ? (
         <div className="loading" role="status" aria-live="polite">
           <span className="spinner spinner-lg" aria-hidden="true" />
           <span>Loading…</span>
         </div>
       ) : (
         <div className="auth-card">
-          {mode === "setup" ? (
-            <p className="muted">
-              No accounts exist yet. Create the admin account to get started.
-            </p>
-          ) : null}
           <form className="auth-form" onSubmit={onSubmit}>
             <label htmlFor="username">Username</label>
-            <input
+            <Input
               id="username"
               name="username"
               type="text"
@@ -96,24 +74,19 @@ export default function LoginPage() {
               autoFocus
             />
             <label htmlFor="password">Password</label>
-            <input
+            <Input
               id="password"
               name="password"
               type="password"
-              autoComplete={mode === "setup" ? "new-password" : "current-password"}
+              autoComplete="current-password"
               value={password}
               onChange={(event) => setPassword(event.target.value)}
               required
-              minLength={mode === "setup" ? 6 : undefined}
               disabled={busy}
             />
             <button className="btn" type="submit" disabled={busy}>
               {busy ? <span className="spinner" aria-hidden="true" /> : null}
-              {busy
-                ? "Please wait"
-                : mode === "setup"
-                  ? "Create admin account"
-                  : "Sign in"}
+              {busy ? "Please wait" : "Sign in"}
             </button>
           </form>
           {error ? <p className="error-card">{error}</p> : null}
