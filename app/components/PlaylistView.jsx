@@ -31,6 +31,7 @@ export default function PlaylistView({ id, add }) {
       toast(`Playlist "${playlist.title}" deleted`, "success");
       setConfirmOpen(false);
       router.push("/playlists");
+      router.refresh();
     } catch (err) {
       toast(err.message, "error");
       setDeleting(false);
@@ -42,7 +43,9 @@ export default function PlaylistView({ id, add }) {
     setError("");
     try {
       const query = add ? `?add=${encodeURIComponent(add)}` : "";
-      const res = await fetch(`/api/playlists/${encodeURIComponent(id)}${query}`);
+      const res = await fetch(`/api/playlists/${encodeURIComponent(id)}${query}`, {
+        cache: "no-store",
+      });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Could not load playlist");
       setPlaylist(data.playlist);

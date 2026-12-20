@@ -87,7 +87,7 @@ export default function SearchPage({ q }) {
     setLoading(true);
     setError("");
     const url = q ? `/api/search?q=${encodeURIComponent(q)}` : "/api/library";
-    fetch(url)
+    fetch(url, { cache: "no-store" })
       .then(async (res) => {
         const data = await res.json();
         if (!res.ok) throw new Error(data.error || "Request failed");

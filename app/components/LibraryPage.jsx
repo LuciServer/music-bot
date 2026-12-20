@@ -19,7 +19,9 @@ export default function LibraryPage() {
       else setLoading(true);
       setError("");
       try {
-        const res = await fetch(`/api/library${refresh ? "?refresh=1" : ""}`);
+        const res = await fetch(`/api/library${refresh ? "?refresh=1" : ""}`, {
+          cache: "no-store",
+        });
         const data = await res.json();
         if (!res.ok) throw new Error(data.error || "Could not load playlists");
         setLib(data);
