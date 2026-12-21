@@ -511,3 +511,276 @@ def test_success_page_escapes_team_name():
 
     assert "&lt;script&gt;alert(1)&lt;/script&gt;" in page
     assert "<script>alert(1)</script>" not in page
+    assert "--lemon" in page
+    assert "{{shared_css}}" not in page
+
+
+def test_search_itunes_merges_songs_and_albums(monkeypatch):
+    """Songs and albums are interleaved, deduped, and tagged with kind."""
+    import json
+
+    from main import search_itunes
+
+    def fake_urlopen(url, timeout=None):
+        if "entity=album" in url:
+            payload = {
+                "results": [
+                    {
+                        "collectionName": "Album B",
+                        "artistName": "Artist 2",
+                        "collectionViewUrl": "https://music.apple.com/us/album/b/2",
+                        "artworkUrl100": "https://img/b.jpg",
+                    },
+                    {
+                        "collectionName": "Album B",
+                        "artistName": "Artist 2",
+                        "collectionViewUrl": "https://music.apple.com/us/album/b/3",
+                    },
+                ]
+            }
+        else:
+            payload = {
+                "results": [
+                    {
+                        "trackName": "Song A",
+                        "artistName": "Artist",
+                        "trackViewUrl": "https://music.apple.com/us/album/a/1?i=1",
+                        "artworkUrl100": "https://img/a.jpg",
+                    },
+                    {
+                        "trackName": "Song A",
+                        "artistName": "Artist",
+                        "trackViewUrl": "https://music.apple.com/us/album/a/1?i=2",
+                    },
+                    {"trackName": "No URL", "artistName": "X"},
+                ]
+            }
+
+        class FakeResponse:
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *args):
+                pass
+
+            def read(self):
+                return json.dumps(payload).encode()
+
+        return FakeResponse()
+
+    monkeypatch.setattr("main.urllib.request.urlopen", fake_urlopen)
+    assert search_itunes("q", limit=10) == [
+        {
+            "title": "Song A",
+            "artist": "Artist",
+            "url": "https://music.apple.com/us/album/a/1?i=1",
+            "artwork": "https://img/a.jpg",
+            "kind": "song",
+        },
+        {
+            "title": "Album B",
+            "artist": "Artist 2",
+            "url": "https://music.apple.com/us/album/b/2",
+            "artwork": "https://img/b.jpg",
+            "kind": "album",
+        },
+    ]
+
+
+def test_valid_apple_url():
+    from main import _valid_apple_url
+
+    assert _valid_apple_url("https://music.apple.com/us/album/x/1")
+    assert _valid_apple_url("https://geo.music.apple.com/us/album/x/1")
+    assert not _valid_apple_url("http://music.apple.com/us/album/x/1")
+    assert not _valid_apple_url("https://music.apple.com.evil.example/x")
+    assert not _valid_apple_url("https://example.com/https://music.apple.com")
+    assert not _valid_apple_url("not a url")
+
+
+def test_web_search_and_download(monkeypatch):
+    """Web UI serves the page, searches, rejects bad URLs, and tracks job progress."""
+    import json
+    import threading
+    import time
+    import urllib.error
+    import urllib.request
+    from http.server import ThreadingHTTPServer
+
+    from main import _WebHandler
+
+    monkeypatch.setattr(
+        "main.search_itunes",
+        lambda q: [
+            {
+                "title": "Song",
+                "artist": "Artist",
+                "url": "https://music.apple.com/us/album/a/1",
+                "artwork": "",
+            }
+        ],
+    )
+
+    def fake_download(url, on_progress):
+        on_progress("Downloading", 42)
+        return 0, {"output": "/srv/music/x.m4a"}, "/srv/music", 1, 0, [], False
+
+    monkeypatch.setattr("main._download", fake_download)
+
+    server = ThreadingHTTPServer(("127.0.0.1", 0), _WebHandler)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    base = f"http://127.0.0.1:{server.server_address[1]}"
+    try:
+        with urllib.request.urlopen(f"{base}/") as res:
+            page = res.read()
+            assert b'id="search-form"' in page
+            assert b"--lemon" in page
+            assert b"{{shared_css}}" not in page
+
+        with urllib.request.urlopen(f"{base}/api/search?q=daft") as res:
+            assert json.load(res)["results"][0]["title"] == "Song"
+
+        def post(url):
+            req = urllib.request.Request(
+                f"{base}/api/download",
+                data=json.dumps({"url": url}).encode(),
+                headers={"Content-Type": "application/json"},
+                method="POST",
+            )
+            return urllib.request.urlopen(req)
+
+        try:
+            post("https://example.com/x")
+            raise AssertionError("expected 400 for non-Apple URL")
+        except urllib.error.HTTPError as err:
+            assert err.code == 400
+
+        with post("https://music.apple.com/us/album/a/1") as res:
+            assert res.status == 202
+            job_id = json.load(res)["id"]
+
+        job = {}
+        for _ in range(50):
+            with urllib.request.urlopen(f"{base}/api/job/{job_id}") as res:
+                job = json.load(res)
+            if job["done"]:
+                break
+            time.sleep(0.05)
+        assert job["done"] and job["ok"]
+        assert job["progress"] == 42
+        assert job["message"] == "Files are in /srv/music"
+
+        monkeypatch.setattr("main._notify_slack", lambda text: text == "expired")
+        req = urllib.request.Request(
+            f"{base}/api/notify",
+            data=json.dumps({"text": "expired"}).encode(),
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+        with urllib.request.urlopen(req) as res:
+            assert json.load(res) == {"ok": True}
+    finally:
+        server.shutdown()
+        server.server_close()
+
+
+def test_tls_server_does_not_block_accept_on_stalled_handshake(tmp_path):
+    """An idle TCP connection must not stall HTTPS requests to other clients."""
+    import shutil
+    import socket
+    import ssl
+    import subprocess
+    import threading
+    import urllib.request
+
+    import pytest
+
+    from main import _TLSServer, _WebHandler
+
+    if not shutil.which("openssl"):
+        pytest.skip("openssl not available")
+    cert = tmp_path / "cert.pem"
+    key = tmp_path / "key.pem"
+    subprocess.run(
+        [
+            "openssl",
+            "req",
+            "-x509",
+            "-newkey",
+            "rsa:2048",
+            "-nodes",
+            "-keyout",
+            str(key),
+            "-out",
+            str(cert),
+            "-days",
+            "1",
+            "-subj",
+            "/CN=localhost",
+        ],
+        check=True,
+        capture_output=True,
+    )
+    context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    context.load_cert_chain(certfile=str(cert), keyfile=str(key))
+    server = _TLSServer(("127.0.0.1", 0), _WebHandler)
+    server.tls_context = context
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    port = server.server_address[1]
+    idle = socket.create_connection(("127.0.0.1", port))
+    client_ctx = ssl.create_default_context()
+    client_ctx.check_hostname = False
+    client_ctx.verify_mode = ssl.CERT_NONE
+    try:
+        with urllib.request.urlopen(
+            f"https://127.0.0.1:{port}/", context=client_ctx, timeout=3
+        ) as res:
+            assert res.status == 200
+            assert b'id="search-form"' in res.read()
+    finally:
+        idle.close()
+        server.shutdown()
+        server.server_close()
+
+
+def test_notify_slack_dms_configured_user(monkeypatch):
+    import main
+
+    monkeypatch.setenv("SLACK_NOTIFY_USER", "U123")
+    monkeypatch.setattr("main._slack_tokens", lambda: ["xoxb-a", "xoxb-b"])
+    client = mock.MagicMock()
+    monkeypatch.setattr("main.WebClient", lambda token: client)
+
+    assert main._notify_slack("session expired") is True
+    client.chat_postMessage.assert_called_once_with(
+        channel="U123", text="session expired"
+    )
+
+
+def test_notify_slack_skips_without_user(monkeypatch):
+    import main
+
+    monkeypatch.delenv("SLACK_NOTIFY_USER", raising=False)
+    assert main._notify_slack("x") is False
+
+
+def test_slack_tokens_collects_sources_once(monkeypatch, tmp_path):
+    import main
+
+    monkeypatch.setenv("SLACK_BOT_TOKEN", "xoxb-base")
+    monkeypatch.setenv("SLACK_BOT_TOKEN_T111", "xoxb-team")
+    monkeypatch.setenv("SLACK_INSTALLATIONS_FILE", str(tmp_path / "i.json"))
+    for key in list(os.environ):
+        if key.startswith("SLACK_BOT_TOKEN_T"):
+            monkeypatch.delenv(key, raising=False)
+    monkeypatch.setenv("SLACK_BOT_TOKEN_T111", "xoxb-team")
+    monkeypatch.delenv("SLACK_BOT_TOKEN_2", raising=False)
+    monkeypatch.delenv("SLACK_APP_TOKEN_2", raising=False)
+    main._save_installation("T999", {"bot_token": "xoxb-base"})
+
+    tokens = main._slack_tokens()
+
+    assert tokens[0] == "xoxb-base"
+    assert "xoxb-team" in tokens
+    assert tokens.count("xoxb-base") == 1

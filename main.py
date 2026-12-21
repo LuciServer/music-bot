@@ -46,7 +46,7 @@ def _overall_progress(track_pos, track_total, pct, last):
     return max(overall, last)
 
 
-def _run_once(hiro_path, url, client, channel_id, ts):
+def _run_once(hiro_path, url, on_progress):
     """Run hiro once, streaming progress. Returns (return_code, stdout, stderr_tail)."""
     with tempfile.TemporaryFile(mode="w+") as stdout_file:
         process = subprocess.Popen(
@@ -98,14 +98,7 @@ def _run_once(hiro_path, url, client, channel_id, ts):
                 )
                 now = time.time()
                 if progress != last_progress and now - last_update_time > 2.0:
-                    try:
-                        client.chat_update(
-                            channel=channel_id,
-                            ts=ts,
-                            text=f"{current_state}... [ {progress}% ]",
-                        )
-                    except Exception:
-                        pass  # Ignore Slack rate-limit/network errors.
+                    on_progress(current_state, progress)
                     last_update_time = now
                     last_progress = progress
 
@@ -182,35 +175,52 @@ def _write_playlist_m3u8(result, music_dir):
         logger.warning(f"Playlist m3u8 write failed: {e}")
 
 
+def _hiro_path():
+    hiro_env_path = os.environ.get("HIRO_EXECUTABLE_PATH")
+    if hiro_env_path:
+        return os.path.expanduser(hiro_env_path)
+    return shutil.which("hiro") or os.path.expanduser("~/.local/bin/hiro")
+
+
+def _download(url, on_progress):
+    """Run hiro with one retry.
+
+    Returns (rc, result, out_dir, new, present, errors, retried).
+    """
+    with _HIRO_LOCK:
+        summary = None
+        attempts = 0
+        for attempt in range(2):
+            attempts = attempt + 1
+            return_code, stdout_text, stderr_tail = _run_once(
+                _hiro_path(), url, on_progress
+            )
+            summary = _summarize(return_code, stdout_text, stderr_tail)
+            if not summary[4]:
+                break
+            if attempt == 0:
+                logger.info(f"Retrying {url} after failure: {summary[4][0]}")
+
+    result, out_dir, new, present, errors = summary
+    collection = result.get("collection") or {} if isinstance(result, dict) else {}
+    if collection.get("kind") == "playlist":
+        _write_playlist_m3u8(result, MUSIC_DIR)
+    return return_code, result, out_dir, new, present, errors, attempts > 1
+
+
 def run_hiro(url, say, client, channel_id, ts):
+    def on_progress(state, progress):
+        try:
+            client.chat_update(
+                channel=channel_id, ts=ts, text=f"{state}... [ {progress}% ]"
+            )
+        except Exception:
+            pass  # Ignore Slack rate-limit/network errors.
+
     try:
-        hiro_env_path = os.environ.get("HIRO_EXECUTABLE_PATH")
-        if hiro_env_path:
-            hiro_path = os.path.expanduser(hiro_env_path)
-        else:
-            hiro_path = shutil.which("hiro") or os.path.expanduser("~/.local/bin/hiro")
-
-        with _HIRO_LOCK:
-            summary = None
-            attempts = 0
-            for attempt in range(2):
-                attempts = attempt + 1
-                return_code, stdout_text, stderr_tail = _run_once(
-                    hiro_path, url, client, channel_id, ts
-                )
-                summary = _summarize(return_code, stdout_text, stderr_tail)
-                if not summary[4]:
-                    break
-                if attempt == 0:
-                    logger.info(f"Retrying {url} after failure: {summary[4][0]}")
-
-        result, out_dir, new, present, errors = summary
-        retried = attempts > 1
-
-        collection = result.get("collection") or {} if isinstance(result, dict) else {}
-        if collection.get("kind") == "playlist":
-            _write_playlist_m3u8(result, MUSIC_DIR)
-
+        return_code, result, out_dir, new, present, errors, retried = _download(
+            url, on_progress
+        )
         if errors:
             message = "\n".join(errors)[-2000:] or "unknown error (see bot logs)"
             text = f"❌ Download failed!\n```{message}```"
@@ -237,41 +247,78 @@ def run_hiro(url, say, client, channel_id, ts):
         )
 
 
+def _itunes_entity(query, entity, limit):
+    api_url = (
+        "https://itunes.apple.com/search"
+        f"?term={urllib.parse.quote(query)}&limit={limit}"
+        f"&media=music&entity={entity}"
+    )
+    with urllib.request.urlopen(api_url, timeout=15) as response:
+        data = json.loads(response.read().decode())
+
+    items = []
+    for item in data.get("results", []):
+        if entity == "album":
+            title = item.get("collectionName") or "Unknown"
+            item_url = item.get("collectionViewUrl")
+        else:
+            title = item.get("trackName") or item.get("collectionName") or "Unknown"
+            item_url = item.get("trackViewUrl") or item.get("collectionViewUrl")
+        if not item_url:
+            continue
+        items.append(
+            {
+                "title": title,
+                "artist": item.get("artistName", "Unknown"),
+                "url": item_url,
+                "artwork": item.get("artworkUrl100") or "",
+                "kind": entity,
+            }
+        )
+    return items
+
+
+def search_itunes(query, limit=None):
+    """Search songs and albums via the public iTunes API, interleaved."""
+    if limit is None:
+        limit = int(os.environ.get("SEARCH_RESULT_LIMIT") or 10)
+    songs = _itunes_entity(query, "song", limit)
+    albums = _itunes_entity(query, "album", limit)
+    results = []
+    seen = set()
+    for index in range(limit):
+        for items in (songs, albums):
+            if index >= len(items):
+                continue
+            item = items[index]
+            key = (item["kind"], item["title"], item["artist"])
+            if key in seen:
+                continue
+            seen.add(key)
+            results.append(item)
+            if len(results) >= limit:
+                return results
+    return results
+
+
 def perform_search(query, say):
     try:
-        search_limit = int(os.environ.get("SEARCH_RESULT_LIMIT") or 10)
-        api_url = (
-            "https://itunes.apple.com/search"
-            f"?term={urllib.parse.quote(query)}&limit={search_limit}&media=music"
-        )
-        with urllib.request.urlopen(api_url) as response:
-            data = json.loads(response.read().decode())
-
-        results = data.get("results", [])
+        results = search_itunes(query)
         if not results:
             say(f"No results found for '{query}'.")
             return
 
         options = []
-        seen_texts = set()
-
         for item in results:
-            name = item.get("collectionName") or item.get("trackName") or "Unknown"
-            artist = item.get("artistName", "Unknown")
-            item_url = item.get("trackViewUrl") or item.get("collectionViewUrl")
-
-            if item_url and len(options) < search_limit:
-                text = f"{name} - {artist}"
-                if len(text) > 75:
-                    text = text[:72] + "..."
-                if text not in seen_texts:
-                    seen_texts.add(text)
-                    options.append(
-                        {
-                            "text": {"type": "plain_text", "text": text},
-                            "value": item_url,
-                        }
-                    )
+            text = f"{item['title']} - {item['artist']}"
+            if len(text) > 75:
+                text = text[:72] + "..."
+            options.append(
+                {
+                    "text": {"type": "plain_text", "text": text},
+                    "value": item["url"],
+                }
+            )
 
         if not options:
             say("Could not find any downloadable links for that query.")
@@ -459,7 +506,7 @@ def _build_authorized_app():
 
 
 _OAUTH_SCOPES = (
-    "chat:write,app_mentions:read,channels:history,groups:history,im:history"
+    "chat:write,app_mentions:read,channels:history,groups:history,im:history,im:write"
 )
 _oauth_states: set[str] = set()
 _oauth_lock = threading.Lock()
@@ -478,11 +525,23 @@ def _redirect_uri(host):
     return configured or f"https://{host}/slack/oauth_redirect"
 
 
+_TEMPLATES_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "templates")
+
+
+def _read_template(name):
+    with open(os.path.join(_TEMPLATES_DIR, name), encoding="utf-8") as handle:
+        return handle.read()
+
+
+def _render_page(name, **tokens):
+    page = _read_template(name).replace("{{shared_css}}", _read_template("shared.css"))
+    for key, value in tokens.items():
+        page = page.replace("{{" + key + "}}", value)
+    return page
+
+
 def _success_page(team_name):
-    base = os.path.dirname(os.path.abspath(__file__))
-    template_path = os.path.join(base, "templates", "oauth_success.html")
-    with open(template_path, encoding="utf-8") as handle:
-        return handle.read().replace("{{team_name}}", html.escape(team_name))
+    return _render_page("oauth_success.html", team_name=html.escape(team_name))
 
 
 class _OAuthHandler(BaseHTTPRequestHandler):
@@ -584,6 +643,185 @@ class _OAuthHandler(BaseHTTPRequestHandler):
         self._send(200, _success_page(team_name))
 
 
+_jobs: dict[str, dict] = {}
+_jobs_lock = threading.Lock()
+
+
+def _valid_apple_url(url):
+    try:
+        parsed = urllib.parse.urlparse(url)
+    except ValueError:
+        return False
+    host = (parsed.hostname or "").lower()
+    return parsed.scheme == "https" and (
+        host == "music.apple.com" or host.endswith(".music.apple.com")
+    )
+
+
+def _new_job(url):
+    job_id = secrets.token_urlsafe(8)
+    with _jobs_lock:
+        _jobs[job_id] = {
+            "id": job_id,
+            "url": url,
+            "state": "Queued",
+            "progress": 0,
+            "done": False,
+            "ok": False,
+            "message": "",
+            "out_dir": "",
+        }
+    return job_id
+
+
+def _update_job(job_id, **fields):
+    with _jobs_lock:
+        _jobs.get(job_id, {}).update(fields)
+
+
+def _run_web_download(job_id, url):
+    def on_progress(state, progress):
+        _update_job(job_id, state=state, progress=progress)
+
+    try:
+        rc, result, out_dir, new, present, errors, _retried = _download(
+            url, on_progress
+        )
+        if errors:
+            message = "\n".join(errors)[-2000:] or "unknown error (see server logs)"
+            ok = False
+        elif rc == 0 and result is not None:
+            message = f"Files are in {out_dir}"
+            ok = True
+        elif new or present:
+            counts = []
+            if new:
+                counts.append(f"{new} new")
+            if present:
+                counts.append(f"{present} already present")
+            message = f"{', '.join(counts)} — files are in {out_dir}"
+            ok = True
+        else:
+            message = "unknown error (see server logs)"
+            ok = False
+        _update_job(
+            job_id,
+            done=True,
+            ok=ok,
+            state="Done" if ok else "Failed",
+            message=message,
+            out_dir=out_dir,
+        )
+    except Exception as exc:
+        logger.exception(f"web download failed: {url}")
+        _update_job(job_id, done=True, ok=False, state="Failed", message=str(exc)[:500])
+
+
+def _slack_tokens():
+    tokens = [pair[0] for pair in _slack_credentials()]
+    tokens.extend(_workspace_tokens().values())
+    for record in _load_installations().values():
+        if isinstance(record, dict) and record.get("bot_token"):
+            tokens.append(record["bot_token"])
+    base = os.environ.get("SLACK_BOT_TOKEN")
+    if base:
+        tokens.append(base)
+    return list(dict.fromkeys(tokens))
+
+
+def _notify_slack(text):
+    user = os.environ.get("SLACK_NOTIFY_USER")
+    if not user:
+        return False
+    for token in _slack_tokens():
+        try:
+            WebClient(token=token).chat_postMessage(channel=user, text=text)
+            return True
+        except Exception as exc:
+            logger.warning(f"Slack notify failed: {exc}")
+    return False
+
+
+class _WebHandler(BaseHTTPRequestHandler):
+    def log_message(self, fmt, *args):
+        logger.info("web: " + fmt % args)
+
+    def _send(self, status, body, content_type, headers=None):
+        data = body.encode("utf-8")
+        self.send_response(status)
+        self.send_header("Content-Type", content_type)
+        self.send_header("Content-Length", str(len(data)))
+        for key, value in (headers or {}).items():
+            self.send_header(key, value)
+        self.end_headers()
+        self.wfile.write(data)
+
+    def _json(self, status, payload):
+        self._send(status, json.dumps(payload), "application/json; charset=utf-8")
+
+    def do_GET(self):
+        parsed = urllib.parse.urlparse(self.path)
+        if parsed.path == "/":
+            self._send(200, _render_page("web.html"), "text/html; charset=utf-8")
+        elif parsed.path == "/api/search":
+            self._search(parsed)
+        elif parsed.path.startswith("/api/job/"):
+            job_id = parsed.path.removeprefix("/api/job/")
+            with _jobs_lock:
+                job = _jobs.get(job_id)
+                job = dict(job) if job else None
+            if job is None:
+                self._json(404, {"error": "not found"})
+            else:
+                self._json(200, job)
+        else:
+            self._send(404, "Not found", "text/plain; charset=utf-8")
+
+    def _search(self, parsed):
+        query = (urllib.parse.parse_qs(parsed.query).get("q") or [""])[0].strip()
+        if not query:
+            self._json(400, {"error": "missing q"})
+            return
+        try:
+            results = search_itunes(query)
+        except Exception as exc:
+            logger.error(f"web search error: {exc}")
+            self._json(502, {"error": str(exc)[:300]})
+            return
+        self._json(200, {"results": results})
+
+    def do_POST(self):
+        path = urllib.parse.urlparse(self.path).path
+        if path not in ("/api/download", "/api/notify"):
+            self._send(404, "Not found", "text/plain; charset=utf-8")
+            return
+        try:
+            length = int(self.headers.get("Content-Length") or 0)
+            if length <= 0 or length > 8192:
+                raise ValueError("bad length")
+            body = json.loads(self.rfile.read(length).decode("utf-8"))
+        except Exception:
+            self._json(400, {"error": "invalid JSON body"})
+            return
+        if path == "/api/notify":
+            text = str(body.get("text") or "").strip()[:2000]
+            if not text:
+                self._json(400, {"error": "missing text"})
+                return
+            ok = _notify_slack(text)
+            self._json(200 if ok else 503, {"ok": ok})
+            return
+        url = str(body.get("url") or "").strip()
+        if not _valid_apple_url(url):
+            self._json(400, {"error": "only https://music.apple.com links are allowed"})
+            return
+        job_id = _new_job(url)
+        threading.Thread(
+            target=_run_web_download, args=(job_id, url), daemon=True
+        ).start()
+        self._json(202, {"id": job_id})
+
+
 def _tailscale_command(*args):
     return subprocess.run(
         ["tailscale", *args], capture_output=True, text=True, timeout=30
@@ -611,11 +849,32 @@ def _tailscale_ip():
         return None
 
 
+class _TLSServer(ThreadingHTTPServer):
+    """Do the TLS handshake in the worker thread, not the accept loop."""
+
+    tls_context: ssl.SSLContext | None = None
+
+    def process_request_thread(self, request, client_address):
+        if self.tls_context is not None:
+            try:
+                request.settimeout(10)
+                request = self.tls_context.wrap_socket(request, server_side=True)
+                request.settimeout(None)
+            except OSError:
+                self.shutdown_request(request)
+                return
+        super().process_request_thread(request, client_address)
+
+
+_TLS_LOCK = threading.Lock()
+
+
 def _ensure_tailscale_cert(fqdn, cert_file, key_file):
-    os.makedirs(os.path.dirname(cert_file), exist_ok=True)
-    result = _tailscale_command(
-        "cert", "--cert-file", cert_file, "--key-file", key_file, fqdn
-    )
+    with _TLS_LOCK:
+        os.makedirs(os.path.dirname(cert_file), exist_ok=True)
+        result = _tailscale_command(
+            "cert", "--cert-file", cert_file, "--key-file", key_file, fqdn
+        )
     if result.returncode != 0:
         raise RuntimeError((result.stderr or result.stdout).strip())
 
@@ -627,16 +886,15 @@ def _start_cert_renewal(fqdn, cert_file, key_file, context):
             try:
                 _ensure_tailscale_cert(fqdn, cert_file, key_file)
                 context.load_cert_chain(certfile=cert_file, keyfile=key_file)
-                logger.info("OAuth TLS certificate renewed")
+                logger.info("TLS certificate renewed")
             except Exception as exc:
-                logger.warning(f"OAuth TLS renewal failed: {exc}")
+                logger.warning(f"TLS renewal failed: {exc}")
 
     threading.Thread(target=renew, daemon=True).start()
 
 
-def _start_oauth_server(port):
-    host = os.environ.get("SLACK_OAUTH_HOST") or _tailscale_ip() or "127.0.0.1"
-    server = ThreadingHTTPServer((host, port), _OAuthHandler)
+def _start_server(handler, port, host, label):
+    server = _TLSServer((host, port), handler)
     fqdn = _tailscale_fqdn()
     cert_file = os.environ.get("SLACK_OAUTH_CERT")
     key_file = os.environ.get("SLACK_OAUTH_KEY")
@@ -650,20 +908,32 @@ def _start_oauth_server(port):
                 try:
                     _ensure_tailscale_cert(fqdn, cert_file, key_file)
                 except Exception as exc:
-                    logger.warning(f"tailscale cert fetch failed: {exc}")
+                    logger.warning(f"{label} tailscale cert fetch failed: {exc}")
             context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
             context.load_cert_chain(certfile=cert_file, keyfile=key_file)
-            server.socket = context.wrap_socket(server.socket, server_side=True)
+            server.tls_context = context
             if fqdn:
                 _start_cert_renewal(fqdn, cert_file, key_file, context)
-            logger.info(f"OAuth server listening on https://{fqdn or host}:{port}")
+            logger.info(f"{label} server listening on https://{fqdn or host}:{port}")
         except Exception as exc:
-            logger.error(f"OAuth TLS setup failed: {exc}")
+            logger.error(f"{label} TLS setup failed: {exc}")
     threading.Thread(target=server.serve_forever, daemon=True).start()
     return server
 
 
+def _start_oauth_server(port):
+    host = os.environ.get("SLACK_OAUTH_HOST") or _tailscale_ip() or "127.0.0.1"
+    return _start_server(_OAuthHandler, port, host, "OAuth")
+
+
+def _start_web_server():
+    port = int(os.environ.get("WEB_PORT") or 27822)
+    host = os.environ.get("WEB_HOST") or _tailscale_ip() or "127.0.0.1"
+    return _start_server(_WebHandler, port, host, "Web")
+
+
 if __name__ == "__main__":
+    _start_web_server()
     if _oauth_config():
         app_token = os.environ.get("SLACK_APP_TOKEN")
         if not app_token:

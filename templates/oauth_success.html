@@ -8,22 +8,8 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wdth,wght@12..96,75..100,500..800&display=swap" rel="stylesheet">
 <style>
-  :root {
-    --blue: #2a3cff;
-    --blue-deep: #1a27c9;
-    --lemon: #f4ff5c;
-    --paper: #fbfbf6;
-    --ink: #0b1030;
-    --display: "Bricolage Grotesque", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
-    --body: ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
-    --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
-  }
-  * { box-sizing: border-box; }
+{{shared_css}}
   html, body { height: 100%; overflow: hidden; }
-  body {
-    margin: 0; background: var(--blue); color: var(--paper);
-    font-family: var(--body); line-height: 1.5; -webkit-font-smoothing: antialiased;
-  }
   .stage { position: relative; height: 100vh; height: 100dvh; display: flex; flex-direction: column; overflow: hidden; }
   main {
     position: relative; z-index: 2; flex: 1; min-height: 0;
@@ -34,28 +20,10 @@
 
   /* Entrance: one staged sequence, then stillness (except the bars and the demo) */
   @keyframes up { from { transform: translateY(105%); } }
-  @keyframes fade { from { opacity: 0; } }
   @keyframes draw { to { background-size: 100% .16em; } }
-  @keyframes ping { to { box-shadow: 0 0 0 10px rgba(244,255,92,0); } }
-  @keyframes rise { from { transform: scaleY(0); } }
-  @keyframes eq { to { transform: scaleY(var(--max, .8)); } }
-  @keyframes spin { to { transform: rotate(360deg); } }
   @keyframes drift { to { transform: translateX(-50%); } }
   @keyframes blink { 50% { opacity: 0; } }
   @keyframes dot { 50% { opacity: .25; transform: translateY(-2px); } }
-  .late { animation: fade .6s ease .55s both; }
-
-  .status {
-    display: inline-flex; align-items: center; gap: 10px;
-    padding: 6px 14px 6px 10px; border-radius: 999px;
-    background: var(--blue-deep); font-size: .9rem; font-weight: 500;
-    animation: fade .4s ease both;
-  }
-  .status i {
-    width: 10px; height: 10px; border-radius: 50%; background: var(--lemon);
-    box-shadow: 0 0 0 0 rgba(244,255,92,.6);
-    animation: ping 2s ease-out .3s 3;
-  }
 
   h1 {
     margin: clamp(14px, 3vh, 26px) 0 12px;
@@ -112,35 +80,8 @@
   .commands code { grid-column: 1; font-family: var(--mono); font-size: 1rem; overflow-wrap: anywhere; }
   .commands code b { color: var(--lemon); font-weight: 500; }
   .commands span { grid-column: 1; font-size: .92rem; color: rgba(251,251,246,.7); }
-  .copy {
-    grid-column: 2; grid-row: 1 / span 2; appearance: none; border: 0; cursor: pointer;
-    padding: 9px 16px; border-radius: 999px; min-width: 76px;
-    background: var(--paper); color: var(--ink); font: 600 .88rem var(--body);
-    transition: transform .12s ease, background .12s ease;
-  }
-  .copy:hover, .copy[data-done="true"] { background: var(--lemon); }
-  .copy:active { transform: scale(.96); }
-  .copy:focus-visible { outline: 3px solid var(--lemon); outline-offset: 3px; }
+  .copy { grid-column: 2; grid-row: 1 / span 2; min-width: 76px; }
   .close-note { margin: clamp(12px, 2.5vh, 24px) 0 0; font-size: .92rem; color: rgba(251,251,246,.7); }
-
-  /* Vinyl: pure CSS, no image assets */
-  .disc {
-    --v: clamp(200px, 32vw, 380px);
-    position: absolute; z-index: 0; top: calc(var(--v) * -.22); right: calc(var(--v) * -.3);
-    width: var(--v); aspect-ratio: 1; border-radius: 50%;
-    box-shadow: 0 30px 60px rgba(5,8,60,.45);
-  }
-  .disc::after {
-    content: ""; position: absolute; inset: 0; border-radius: 50%;
-    background: conic-gradient(from 20deg, transparent 0 18%, rgba(255,255,255,.14) 25%, transparent 32% 68%, rgba(255,255,255,.1) 75%, transparent 82%);
-  }
-  .vinyl {
-    position: absolute; inset: 0; border-radius: 50%; display: grid; place-items: center;
-    background: repeating-radial-gradient(circle at center, #0b1030 0 2px, #161d5c 3px 4px);
-    animation: spin 9s linear infinite;
-  }
-  .label { position: relative; width: 34%; aspect-ratio: 1; border-radius: 50%; background: var(--lemon); display: grid; place-items: center; }
-  .label::after { content: ""; width: 9%; aspect-ratio: 1; border-radius: 50%; background: var(--blue); }
 
   /* Workspace name as a drifting outlined backdrop */
   .ghost {
@@ -153,26 +94,7 @@
   }
   .ghost span { padding-right: .6em; }
 
-  /* The loud element */
-  .eq {
-    position: relative; z-index: 1; display: flex; align-items: flex-end;
-    gap: clamp(3px, .8vw, 7px); padding: 0 clamp(3px, .8vw, 7px);
-    height: clamp(72px, 16vh, 160px);
-  }
-  .eq span {
-    flex: 1; height: 100%; transform-origin: bottom;
-    animation: rise .9s cubic-bezier(.2,.9,.3,1) calc(.3s + var(--i) * 22ms) both;
-  }
-  .eq i {
-    display: block; height: 100%; background: var(--lemon); border-radius: 999px 999px 0 0;
-    transform-origin: bottom; transform: scaleY(var(--min, .2));
-    animation: eq var(--dur, 1.2s) ease-in-out var(--delay, 0s) infinite alternate;
-    transition: scale .14s ease-out;
-  }
-
   @media (prefers-reduced-motion: reduce) {
-    *, *::before, *::after { animation: none !important; }
-    .eq i { transform: scaleY(var(--max, .6)); }
     .team { background-size: 100% .16em; }
   }
   /* Fit in one viewport: two columns when wide, progressive trimming when short */

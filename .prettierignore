@@ -1,0 +1,9 @@
+.next/
+node_modules/
+templates/
+config/
+uv.lock
+package-lock.json
+.env
+playwright-report/
+test-results/
