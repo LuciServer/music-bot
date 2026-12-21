@@ -127,16 +127,22 @@ export default function Nav() {
         }`}
       >
         <div
-          className={`flex w-full items-center gap-1 ${
-            collapsed ? 'justify-center' : 'justify-between px-1'
+          className={`flex w-full gap-1 ${
+            collapsed
+              ? 'flex-col items-center justify-center'
+              : 'items-center justify-between px-1'
           }`}
         >
           <Link
             href='/'
             className='flex min-w-0 items-center gap-2 font-display text-lg font-extrabold tracking-tight text-paper'
-            title='MusicBot'
+            title={siteConfig.name}
           >
-            <MusicIcon className='size-5 shrink-0 text-lemon' />
+            <MusicIcon
+              className={`size-5 shrink-0 text-lemon ${
+                collapsed ? 'size-6' : ''
+              }`}
+            />
             {!collapsed ? (
               <span className='truncate'>{siteConfig.name}</span>
             ) : null}
