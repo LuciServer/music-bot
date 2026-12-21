@@ -1,7 +1,7 @@
-import LoginPage from "../components/LoginPage";
+import LoginForm from './_components/login-form';
 
-export const dynamic = "force-dynamic";
+export const dynamic = 'force-dynamic';
 
 export default function Page() {
-  return <LoginPage />;
+  return <LoginForm />;
 }

@@ -1,12 +1,12 @@
-import fs from "node:fs";
-import path from "node:path";
+import fs from 'node:fs';
+import path from 'node:path';
 import {
   AppleAuthError,
   jwtExpired,
   mediaUserTokenFromCookies,
-} from "./apple-auth";
-import { cacheDelete, invalidateCache, withCache } from "./cache";
-import { notify } from "./downloader";
+} from '@/lib/apple-auth';
+import { cacheDelete, invalidateCache, withCache } from '@/lib/cache';
+import { notify } from '@/lib/downloader';
 import type {
   AlbumDetail,
   AlbumTrack,
@@ -16,7 +16,7 @@ import type {
   PlaylistTrack,
   SearchResults,
   SongDetail,
-} from "./types";
+} from '@/types/music';
 
 type Raw = Record<string, any>;
 
@@ -26,16 +26,17 @@ interface Credentials {
   updated_at: string;
 }
 
-const CONFIG_DIR = process.env.MUSIC_CONFIG_DIR || path.join(process.cwd(), "config");
+const CONFIG_DIR =
+  process.env.MUSIC_CONFIG_DIR || path.join(process.cwd(), 'config');
 const COOKIES_PATH =
-  process.env.APPLE_COOKIES_PATH || path.join(CONFIG_DIR, "cookies.txt");
+  process.env.APPLE_COOKIES_PATH || path.join(CONFIG_DIR, 'cookies.txt');
 const AUTH_PATH =
-  process.env.APPLE_AUTH_PATH || path.join(CONFIG_DIR, "apple-auth.json");
-const STOREFRONT = (process.env.APPLE_STOREFRONT || "us").toLowerCase();
+  process.env.APPLE_AUTH_PATH || path.join(CONFIG_DIR, 'apple-auth.json');
+const STOREFRONT = (process.env.APPLE_STOREFRONT || 'us').toLowerCase();
 const CACHE_TTL_MS = Number(process.env.APPLE_CACHE_TTL_MS || 5 * 60_000);
 
-const WEB_ORIGIN = "https://music.apple.com";
-const AMP_ORIGIN = "https://amp-api.music.apple.com";
+const WEB_ORIGIN = 'https://music.apple.com';
+const AMP_ORIGIN = 'https://amp-api.music.apple.com';
 const JS_URI = /\/((?:assets\/)?index[~-][^/"\s]+\.js)/;
 const TOKEN = /"(eyJ[A-Za-z0-9_-]+\.eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+)"/;
 
@@ -43,7 +44,7 @@ function catalogIdFromUrl(url: string | null | undefined): string | null {
   if (!url) return null;
   try {
     const parsed = new URL(url);
-    const trackId = parsed.searchParams.get("i");
+    const trackId = parsed.searchParams.get('i');
     if (trackId && /^\d+$/.test(trackId)) return trackId;
     const match = parsed.pathname.match(/\/(\d+)\/?$/);
     return match ? match[1] : null;
@@ -65,23 +66,23 @@ function albumIdFromUrl(url: string | null | undefined): string | null {
 
 let storefrontCache: Promise<string> | null = null;
 function defaultStorefront(): Promise<string> {
-  const env = (process.env.APPLE_STOREFRONT || "").toLowerCase();
+  const env = (process.env.APPLE_STOREFRONT || '').toLowerCase();
   if (env) return Promise.resolve(env);
   if (!storefrontCache) {
-    storefrontCache = amp("/v1/me/storefront")
-      .then((data) => String(data?.data?.[0]?.id || "us").toLowerCase())
-      .catch(() => "us");
+    storefrontCache = amp('/v1/me/storefront')
+      .then(data => String(data?.data?.[0]?.id || 'us').toLowerCase())
+      .catch(() => 'us');
   }
   return storefrontCache;
 }
 
 async function catalogLookup(
-  kind: "songs" | "albums",
+  kind: 'songs' | 'albums',
   id: string,
-  params: AmpOptions["params"],
+  params: AmpOptions['params']
 ): Promise<Raw> {
   const primary = await defaultStorefront();
-  const storefronts = primary === "us" ? [primary] : [primary, "us"];
+  const storefronts = primary === 'us' ? [primary] : [primary, 'us'];
   let lastError: unknown = null;
   for (const sf of storefronts) {
     try {
@@ -91,28 +92,28 @@ async function catalogLookup(
     } catch (err) {
       lastError = err;
       const message = err instanceof Error ? err.message : String(err);
-      if (!message.includes("404")) throw err;
+      if (!message.includes('404')) throw err;
     }
   }
-  throw lastError instanceof Error ? lastError : new Error("Not found");
+  throw lastError instanceof Error ? lastError : new Error('Not found');
 }
 
 async function fetchDeveloperToken(): Promise<string> {
   const home = await fetch(WEB_ORIGIN, {
-    headers: { "user-agent": "Mozilla/5.0" },
+    headers: { 'user-agent': 'Mozilla/5.0' },
   });
   if (!home.ok) {
     throw new AppleAuthError(`music.apple.com returned ${home.status}`);
   }
   const match = (await home.text()).match(JS_URI);
   if (!match) {
-    throw new AppleAuthError("Apple Music web-player script was not found");
+    throw new AppleAuthError('Apple Music web-player script was not found');
   }
   const scriptUrl = new URL(match[1], `${WEB_ORIGIN}/`).toString();
   const script = await (await fetch(scriptUrl)).text();
   const token = script.match(TOKEN);
   if (!token) {
-    throw new AppleAuthError("Apple Music developer token was not found");
+    throw new AppleAuthError('Apple Music developer token was not found');
   }
   return token[1];
 }
@@ -134,7 +135,9 @@ async function loadCredentials(): Promise<Credentials> {
 
   let saved: Partial<Credentials> = {};
   try {
-    saved = JSON.parse(fs.readFileSync(AUTH_PATH, "utf8")) as Partial<Credentials>;
+    saved = JSON.parse(
+      fs.readFileSync(AUTH_PATH, 'utf8')
+    ) as Partial<Credentials>;
   } catch {
     // First run or unreadable cache.
   }
@@ -146,7 +149,7 @@ async function loadCredentials(): Promise<Credentials> {
     mediaUserToken = saved.media_user_token;
   } else {
     throw new AppleAuthError(
-      `No cookies file at ${COOKIES_PATH} and no cached token in ${AUTH_PATH}`,
+      `No cookies file at ${COOKIES_PATH} and no cached token in ${AUTH_PATH}`
     );
   }
 
@@ -165,7 +168,9 @@ async function loadCredentials(): Promise<Credentials> {
     fresh.developer_token !== saved.developer_token
   ) {
     fs.mkdirSync(path.dirname(AUTH_PATH), { recursive: true });
-    fs.writeFileSync(AUTH_PATH, JSON.stringify(fresh, null, 2), { mode: 0o600 });
+    fs.writeFileSync(AUTH_PATH, JSON.stringify(fresh, null, 2), {
+      mode: 0o600,
+    });
     fs.chmodSync(AUTH_PATH, 0o600);
   }
   cached = fresh;
@@ -181,7 +186,7 @@ interface AmpOptions {
 
 async function amp(
   pathname: string,
-  { method = "GET", params, body }: AmpOptions = {},
+  { method = 'GET', params, body }: AmpOptions = {}
 ): Promise<Raw> {
   const creds = await loadCredentials();
   const url = new URL(pathname, `${AMP_ORIGIN}/`);
@@ -195,16 +200,16 @@ async function amp(
     origin: WEB_ORIGIN,
     referer: `${WEB_ORIGIN}/`,
     cookie: `media-user-token=${creds.media_user_token}`,
-    accept: "application/json",
-    "user-agent": "Mozilla/5.0",
+    accept: 'application/json',
+    'user-agent': 'Mozilla/5.0',
   };
-  if (body !== undefined) headers["content-type"] = "application/json";
+  if (body !== undefined) headers['content-type'] = 'application/json';
 
   const res = await fetch(url, {
     method,
     headers,
     body: body === undefined ? undefined : JSON.stringify(body),
-    cache: "no-store",
+    cache: 'no-store',
   });
   const text = await res.text();
   let data: Raw;
@@ -219,11 +224,11 @@ async function amp(
         notifiedToken = creds.media_user_token;
         await notify(
           `Apple Music session expired (amp-api HTTP ${res.status}). ` +
-            "Re-export cookies.txt to config/cookies.txt.",
+            'Re-export cookies.txt to config/cookies.txt.'
         );
       }
       throw new AppleAuthError(
-        `Apple Music rejected the session (${res.status}). Re-export cookies.txt.`,
+        `Apple Music rejected the session (${res.status}). Re-export cookies.txt.`
       );
     }
     const detail =
@@ -235,7 +240,7 @@ async function amp(
 
 function artworkUrl(attributes: Raw, size = 300): string {
   const url: string | undefined = attributes?.artwork?.url;
-  return url ? url.replace("{w}x{h}", `${size}x${size}`) : "";
+  return url ? url.replace('{w}x{h}', `${size}x${size}`) : '';
 }
 
 function toSong(item: Raw): MediaItem {
@@ -244,9 +249,9 @@ function toSong(item: Raw): MediaItem {
     id: item.id,
     catalogId: item.id,
     albumId: albumIdFromUrl(a.url),
-    title: a.name || "Unknown",
-    artist: a.artistName || "",
-    album: a.albumName || "",
+    title: a.name || 'Unknown',
+    artist: a.artistName || '',
+    album: a.albumName || '',
     artwork: artworkUrl(a),
     url: a.url || null,
   };
@@ -257,8 +262,8 @@ function toAlbum(item: Raw): MediaItem {
   return {
     id: item.id,
     catalogId: item.id,
-    title: a.name || "Unknown",
-    artist: a.artistName || "",
+    title: a.name || 'Unknown',
+    artist: a.artistName || '',
     artwork: artworkUrl(a),
     url: a.url || null,
   };
@@ -266,7 +271,7 @@ function toAlbum(item: Raw): MediaItem {
 
 export async function searchCatalog(
   term: string,
-  { refresh = false }: { refresh?: boolean } = {},
+  { refresh = false }: { refresh?: boolean } = {}
 ): Promise<SearchResults> {
   const sf = await defaultStorefront();
   const key = `search:${sf}:${term.toLowerCase()}`;
@@ -275,7 +280,7 @@ export async function searchCatalog(
     CACHE_TTL_MS,
     async () => {
       const data = await amp(`/v1/catalog/${sf}/search`, {
-        params: { term, types: "songs,albums", limit: 10 },
+        params: { term, types: 'songs,albums', limit: 10 },
       });
       const results: Raw = data.results || {};
       return {
@@ -283,14 +288,14 @@ export async function searchCatalog(
         albums: (results.albums?.data || []).map(toAlbum),
       };
     },
-    refresh,
+    refresh
   );
 }
 
 function libraryItem(
   item: Raw,
-  kind: "song" | "album",
-  storefront: string,
+  kind: 'song' | 'album',
+  storefront: string
 ): MediaItem {
   const a: Raw = item.attributes || {};
   const rel: Raw | undefined = item.relationships?.catalog?.data?.[0];
@@ -305,9 +310,10 @@ function libraryItem(
   return {
     id: item.id,
     catalogId,
-    albumId: kind === "song" ? albumIdFromUrl(url) || albumIdFromUrl(a.url) : null,
-    title: a.name || "Unknown",
-    artist: a.artistName || a.curatorName || "",
+    albumId:
+      kind === 'song' ? albumIdFromUrl(url) || albumIdFromUrl(a.url) : null,
+    title: a.name || 'Unknown',
+    artist: a.artistName || a.curatorName || '',
     artwork: artworkUrl(a),
     url,
   };
@@ -317,13 +323,17 @@ export async function getLibrary({
   refresh = false,
 }: { refresh?: boolean } = {}): Promise<LibraryData> {
   return withCache(
-    "library",
+    'library',
     CACHE_TTL_MS,
     async () => {
       const [playlists, songs, albums] = await Promise.all([
-        amp("/v1/me/library/playlists", { params: { limit: 100 } }),
-        amp("/v1/me/library/songs", { params: { limit: 100, include: "catalog" } }),
-        amp("/v1/me/library/albums", { params: { limit: 100, include: "catalog" } }),
+        amp('/v1/me/library/playlists', { params: { limit: 100 } }),
+        amp('/v1/me/library/songs', {
+          params: { limit: 100, include: 'catalog' },
+        }),
+        amp('/v1/me/library/albums', {
+          params: { limit: 100, include: 'catalog' },
+        }),
       ]);
       const sf = await defaultStorefront();
       return {
@@ -331,42 +341,49 @@ export async function getLibrary({
           const a: Raw = item.attributes || {};
           return {
             id: item.id,
-            title: a.name || "Unknown",
+            title: a.name || 'Unknown',
             trackCount: a.trackCount ?? null,
             artwork: artworkUrl(a),
           };
         }),
-        songs: (songs.data || []).map((item: Raw) => libraryItem(item, "song", sf)),
-        albums: (albums.data || []).map((item: Raw) => libraryItem(item, "album", sf)),
+        songs: (songs.data || []).map((item: Raw) =>
+          libraryItem(item, 'song', sf)
+        ),
+        albums: (albums.data || []).map((item: Raw) =>
+          libraryItem(item, 'album', sf)
+        ),
       };
     },
-    refresh,
+    refresh
   );
 }
 
 export async function getLibraryPlaylist(
   id: string,
-  { refresh = false }: { refresh?: boolean } = {},
+  { refresh = false }: { refresh?: boolean } = {}
 ): Promise<PlaylistDetail> {
   return withCache(
     `playlist:${id}`,
     CACHE_TTL_MS,
     async () => {
-      const data = await amp(`/v1/me/library/playlists/${encodeURIComponent(id)}`, {
-        params: {
-          include: "catalog,tracks",
-          "limit[catalog]": 100,
-          "limit[tracks]": 100,
-          extend: "extendedAssetUrls",
-        },
-      });
+      const data = await amp(
+        `/v1/me/library/playlists/${encodeURIComponent(id)}`,
+        {
+          params: {
+            include: 'catalog,tracks',
+            'limit[catalog]': 100,
+            'limit[tracks]': 100,
+            extend: 'extendedAssetUrls',
+          },
+        }
+      );
       const item: Raw | undefined = data.data?.[0];
-      if (!item) throw new Error("Playlist not found");
+      if (!item) throw new Error('Playlist not found');
       const a: Raw = item.attributes || {};
       const description =
-        typeof a.description === "string"
+        typeof a.description === 'string'
           ? a.description
-          : a.description?.standard || "";
+          : a.description?.standard || '';
       const sf = await defaultStorefront();
       const tracks: PlaylistTrack[] = (
         item.relationships?.tracks?.data || []
@@ -385,8 +402,8 @@ export async function getLibraryPlaylist(
         const cat: Raw = rel?.attributes || {};
         return {
           id: track.id,
-          title: ta.name || "Unknown",
-          artist: ta.artistName || "",
+          title: ta.name || 'Unknown',
+          artist: ta.artistName || '',
           artwork: artworkUrl(ta),
           url,
           catalogId,
@@ -394,52 +411,51 @@ export async function getLibraryPlaylist(
           durationMs: Number(ta.durationInMillis || cat.durationInMillis || 0),
           trackNumber: Number(ta.trackNumber || cat.trackNumber || 0),
           discNumber: Number(ta.discNumber || cat.discNumber || 1),
-          explicit:
-            (ta.contentRating || cat.contentRating) === "explicit",
+          explicit: (ta.contentRating || cat.contentRating) === 'explicit',
           hasLyrics: Boolean(ta.hasLyrics ?? cat.hasLyrics),
-          composer: ta.composerName || cat.composerName || "",
+          composer: ta.composerName || cat.composerName || '',
         };
       });
       return {
         id: item.id,
-        title: a.name || "Playlist",
+        title: a.name || 'Playlist',
         description,
         artwork: artworkUrl(a),
         tracks,
       };
     },
-    refresh,
+    refresh
   );
 }
 
 export async function getCatalogSong(id: string): Promise<SongDetail> {
   return withCache(`catalog-song:${id}`, CACHE_TTL_MS, async () => {
-    const data = await catalogLookup("songs", id, {
-      include: "albums,artists",
+    const data = await catalogLookup('songs', id, {
+      include: 'albums,artists',
     });
     const item: Raw | undefined = data.data?.[0];
-    if (!item) throw new Error("Song not found");
+    if (!item) throw new Error('Song not found');
     const a: Raw = item.attributes || {};
     const albumRel: Raw | undefined = item.relationships?.albums?.data?.[0];
     const artistRel: Raw | undefined = item.relationships?.artists?.data?.[0];
     return {
       id: item.id,
-      title: a.name || "Unknown",
-      artist: a.artistName || "",
-      primaryArtist: artistRel?.attributes?.name || a.artistName || "",
-      albumArtist: a.albumArtistName || a.artistName || "",
-      album: a.albumName || albumRel?.attributes?.name || "",
+      title: a.name || 'Unknown',
+      artist: a.artistName || '',
+      primaryArtist: artistRel?.attributes?.name || a.artistName || '',
+      albumArtist: a.albumArtistName || a.artistName || '',
+      album: a.albumName || albumRel?.attributes?.name || '',
       albumId: albumRel?.id || albumIdFromUrl(a.url),
       artwork: artworkUrl(a, 600),
       url: a.url || null,
-      genre: (a.genreNames || [])[0] || "",
-      releaseDate: a.releaseDate || "",
+      genre: (a.genreNames || [])[0] || '',
+      releaseDate: a.releaseDate || '',
       durationMs: Number(a.durationInMillis || 0),
       trackNumber: Number(a.trackNumber || 0),
       discNumber: Number(a.discNumber || 1),
-      composer: a.composerName || "",
-      isrc: a.isrc || "",
-      explicit: a.contentRating === "explicit",
+      composer: a.composerName || '',
+      isrc: a.isrc || '',
+      explicit: a.contentRating === 'explicit',
       hasLyrics: Boolean(a.hasLyrics),
       appleDigitalMaster: Boolean(a.isAppleDigitalMaster),
       masteredForItunes: Boolean(a.isMasteredForItunes),
@@ -450,12 +466,12 @@ export async function getCatalogSong(id: string): Promise<SongDetail> {
 
 export async function getCatalogAlbum(id: string): Promise<AlbumDetail> {
   return withCache(`catalog-album:${id}`, CACHE_TTL_MS, async () => {
-    const data = await catalogLookup("albums", id, {
-      include: "tracks,artists",
-      "limit[tracks]": 100,
+    const data = await catalogLookup('albums', id, {
+      include: 'tracks,artists',
+      'limit[tracks]': 100,
     });
     const item: Raw | undefined = data.data?.[0];
-    if (!item) throw new Error("Album not found");
+    if (!item) throw new Error('Album not found');
     const a: Raw = item.attributes || {};
     const artistRel: Raw | undefined = item.relationships?.artists?.data?.[0];
     const tracks: AlbumTrack[] = (item.relationships?.tracks?.data || []).map(
@@ -463,41 +479,41 @@ export async function getCatalogAlbum(id: string): Promise<AlbumDetail> {
         const ta: Raw = track.attributes || {};
         return {
           id: track.id,
-          title: ta.name || "Unknown",
-          artist: ta.artistName || "",
+          title: ta.name || 'Unknown',
+          artist: ta.artistName || '',
           artwork: artworkUrl(ta, 300),
           url: ta.url || null,
           durationMs: Number(ta.durationInMillis || 0),
           trackNumber: Number(ta.trackNumber || 0),
           discNumber: Number(ta.discNumber || 1),
-          composer: ta.composerName || "",
-          explicit: ta.contentRating === "explicit",
+          composer: ta.composerName || '',
+          explicit: ta.contentRating === 'explicit',
           hasLyrics: Boolean(ta.hasLyrics),
         };
-      },
+      }
     );
     const notes =
-      typeof a.editorialNotes === "string"
+      typeof a.editorialNotes === 'string'
         ? a.editorialNotes
-        : a.editorialNotes?.standard || "";
+        : a.editorialNotes?.standard || '';
     return {
       id: item.id,
-      title: a.name || "Album",
-      artist: a.artistName || "",
-      primaryArtist: artistRel?.attributes?.name || a.artistName || "",
+      title: a.name || 'Album',
+      artist: a.artistName || '',
+      primaryArtist: artistRel?.attributes?.name || a.artistName || '',
       artwork: artworkUrl(a, 600),
       url: a.url || null,
-      releaseDate: a.releaseDate || "",
-      genre: (a.genreNames || [])[0] || "",
+      releaseDate: a.releaseDate || '',
+      genre: (a.genreNames || [])[0] || '',
       trackCount: tracks.length,
-      recordLabel: a.recordLabel || "",
-      copyright: a.copyright || "",
-      upc: a.upc || "",
+      recordLabel: a.recordLabel || '',
+      copyright: a.copyright || '',
+      upc: a.upc || '',
       editorialNotes: notes,
       isSingle: Boolean(a.isSingle),
       isCompilation: Boolean(a.isCompilation),
       explicit:
-        a.contentRating === "explicit" || tracks.some((track) => track.explicit),
+        a.contentRating === 'explicit' || tracks.some(track => track.explicit),
       masteredForItunes: Boolean(a.isMasteredForItunes),
       totalDurationMs: tracks.reduce((sum, track) => sum + track.durationMs, 0),
       artistId: artistRel?.id || null,
@@ -508,13 +524,13 @@ export async function getCatalogAlbum(id: string): Promise<AlbumDetail> {
 
 export async function getArtistAlbums(
   artistId: string,
-  limit = 12,
+  limit = 12
 ): Promise<MediaItem[]> {
   return withCache(`artist-albums:${artistId}`, CACHE_TTL_MS, async () => {
     const sf = await defaultStorefront();
     const data = await amp(
       `/v1/catalog/${sf}/artists/${encodeURIComponent(artistId)}/albums`,
-      { params: { limit } },
+      { params: { limit } }
     );
     return (data.data || []).map(toAlbum);
   });
@@ -522,62 +538,62 @@ export async function getArtistAlbums(
 
 export async function createPlaylist(
   name: string,
-  description = "",
+  description = ''
 ): Promise<Raw> {
-  const data = await amp("/v1/me/library/playlists", {
-    method: "POST",
+  const data = await amp('/v1/me/library/playlists', {
+    method: 'POST',
     body: {
       attributes: { name, description },
       relationships: { tracks: { data: [] } },
     },
   });
-  invalidateCache("library");
+  invalidateCache('library');
   return data;
 }
 
 export async function addTrackToPlaylist(
   playlistId: string,
-  songId: string,
+  songId: string
 ): Promise<Raw> {
   return addTracksToPlaylist(playlistId, [songId]);
 }
 
 export async function addTracksToPlaylist(
   playlistId: string,
-  songIds: string[],
+  songIds: string[]
 ): Promise<Raw> {
   if (!songIds.length) return { data: [] };
   const data = await amp(
     `/v1/me/library/playlists/${encodeURIComponent(playlistId)}/tracks`,
     {
-      method: "POST",
-      body: { data: songIds.map((id) => ({ id, type: "songs" })) },
-    },
+      method: 'POST',
+      body: { data: songIds.map(id => ({ id, type: 'songs' })) },
+    }
   );
-  invalidateCache("library");
+  invalidateCache('library');
   cacheDelete(`playlist:${playlistId}`);
   return data;
 }
 
 export async function deletePlaylist(id: string): Promise<Raw> {
   const data = await amp(`/v1/me/library/playlists/${encodeURIComponent(id)}`, {
-    method: "DELETE",
+    method: 'DELETE',
   });
-  invalidateCache("library");
+  invalidateCache('library');
   cacheDelete(`playlist:${id}`);
   return data;
 }
 
 function normalizeMatch(text: string): string {
-  return String(text || "")
+  return String(text || '')
     .toLowerCase()
-    .replace(/[^\p{L}\p{N}]+/gu, " ")
+    .replace(/[^\p{L}\p{N}]+/gu, ' ')
     .trim();
 }
 
 export async function matchCatalogSong(
   title: string,
-  artist: string,
+  artist: string
 ): Promise<MediaItem | null> {
   const results = await searchCatalog(`${title} ${artist}`.trim());
   const wantTitle = normalizeMatch(title);

@@ -1,5 +1,5 @@
-import { NextRequest, NextResponse } from "next/server";
-import { authenticate, createSession, setSessionCookie } from "../../../../lib/auth";
+import { NextRequest, NextResponse } from 'next/server';
+import { authenticate, createSession, setSessionCookie } from '@/lib/auth';
 
 export async function POST(request: NextRequest) {
   try {
@@ -8,13 +8,13 @@ export async function POST(request: NextRequest) {
       password?: string;
     };
     const user = await authenticate(
-      String(body.username || ""),
-      String(body.password || ""),
+      String(body.username || ''),
+      String(body.password || '')
     );
     if (!user) {
       return NextResponse.json(
-        { error: "Invalid username or password" },
-        { status: 401 },
+        { error: 'Invalid username or password' },
+        { status: 401 }
       );
     }
     const token = await createSession(user.id);

@@ -35,7 +35,7 @@ export async function withCache<T>(
   key: string,
   ttlMs: number,
   loader: () => Promise<T>,
-  refresh = false,
+  refresh = false
 ): Promise<T> {
   if (!refresh) {
     const hit = cacheGet<T>(key);

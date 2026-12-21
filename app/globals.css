@@ -1,5 +1,5 @@
-@import "tailwindcss";
-@import "tw-animate-css";
+@import 'tailwindcss';
+@import 'tw-animate-css';
 
 :root {
   --radius: 0.75rem;
@@ -53,14 +53,19 @@
   --radius-md: calc(var(--radius) - 2px);
   --radius-lg: var(--radius);
   --radius-xl: calc(var(--radius) + 4px);
-  --font-display: "Bricolage Grotesque", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
-  --font-body: ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
-  --font-mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  --font-display:
+    'Bricolage Grotesque', ui-sans-serif, system-ui, -apple-system, 'Segoe UI',
+    sans-serif;
+  --font-body: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font-mono: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
   --animate-page-in: page-in 0.24s ease both;
 }
 
 @keyframes page-in {
-  from { opacity: 0; transform: translateY(8px); }
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
 }
 
 @layer base {
@@ -71,22 +76,22 @@
   input::placeholder {
     @apply text-paper/50;
   }
-  input[type="search"]::-webkit-search-cancel-button,
-  input[type="search"]::-webkit-search-decoration {
+  input[type='search']::-webkit-search-cancel-button,
+  input[type='search']::-webkit-search-decoration {
     -webkit-appearance: none;
     appearance: none;
   }
-  input[type="search"]::-ms-clear {
+  input[type='search']::-ms-clear {
     display: none;
   }
   a:focus-visible {
     @apply outline-[3px] outline-offset-2 outline-lemon;
   }
   button:not(:disabled),
-  [role="button"],
-  [role="combobox"],
-  [role="option"],
-  [role="menuitem"] {
+  [role='button'],
+  [role='combobox'],
+  [role='option'],
+  [role='menuitem'] {
     cursor: pointer;
   }
   * {

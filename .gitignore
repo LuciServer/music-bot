@@ -23,4 +23,5 @@ next-env.d.ts
 *.tsbuildinfo
 
 # Apple Music web auth (cookies.txt + derived apple-auth.json)
-config/
+config/*
+!config/index.ts

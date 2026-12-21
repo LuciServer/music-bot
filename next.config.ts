@@ -1,12 +1,12 @@
-import type { NextConfig } from "next";
+import type { NextConfig } from 'next';
 
 const nextConfig: NextConfig = {
   async redirects() {
     return [
-      { source: "/library", destination: "/playlists", permanent: false },
+      { source: '/library', destination: '/playlists', permanent: false },
       {
-        source: "/library/playlists/:id",
-        destination: "/playlists/:id",
+        source: '/library/playlists/:id',
+        destination: '/playlists/:id',
         permanent: false,
       },
     ];

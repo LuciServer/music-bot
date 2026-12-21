@@ -1,18 +1,18 @@
-import { NextRequest, NextResponse } from "next/server";
-import { authorize } from "../../../lib/auth";
-import { getJob } from "../../../lib/downloader";
-import { listDownloads, updateDownload } from "../../../lib/downloads";
+import { NextRequest, NextResponse } from 'next/server';
+import { authorize } from '@/lib/auth';
+import { getJob } from '@/lib/downloader';
+import { listDownloads, updateDownload } from '@/lib/downloads';
 
-const noStore = { headers: { "Cache-Control": "no-store" } };
+const noStore = { headers: { 'Cache-Control': 'no-store' } };
 
 export async function GET(request: NextRequest) {
   const { user, response } = await authorize(request);
   if (response) return response;
   try {
-    const views = await listDownloads(user.id, user.role === "admin");
-    const stale = views.filter((view) => !view.done).slice(0, 20);
+    const views = await listDownloads(user.id, user.role === 'admin');
+    const stale = views.filter(view => !view.done).slice(0, 20);
     const refreshed = await Promise.all(
-      stale.map(async (view) => {
+      stale.map(async view => {
         try {
           const job = await getJob(view.jobId);
           await updateDownload(view.jobId, {
@@ -34,17 +34,17 @@ export async function GET(request: NextRequest) {
           };
         } catch (err) {
           const message = err instanceof Error ? err.message : String(err);
-          if (message.includes("404")) {
-            const failedMessage = "Job no longer available (server restarted?)";
+          if (message.includes('404')) {
+            const failedMessage = 'Job no longer available (server restarted?)';
             await updateDownload(view.jobId, {
-              state: "Unknown",
+              state: 'Unknown',
               done: true,
               ok: false,
               message: failedMessage,
             });
             return {
               ...view,
-              state: "Unknown",
+              state: 'Unknown',
               done: true,
               ok: false,
               message: failedMessage,
@@ -52,12 +52,12 @@ export async function GET(request: NextRequest) {
           }
           return view;
         }
-      }),
+      })
     );
-    const refreshedMap = new Map(refreshed.map((view) => [view.jobId, view]));
+    const refreshedMap = new Map(refreshed.map(view => [view.jobId, view]));
     return NextResponse.json(
-      { downloads: views.map((view) => refreshedMap.get(view.jobId) || view) },
-      noStore,
+      { downloads: views.map(view => refreshedMap.get(view.jobId) || view) },
+      noStore
     );
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);

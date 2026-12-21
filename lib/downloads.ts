@@ -1,5 +1,5 @@
-import { ObjectId } from "mongodb";
-import { getDb } from "./db";
+import { ObjectId } from 'mongodb';
+import { getDb } from '@/lib/db';
 
 export interface DownloadRecord {
   jobId: string;
@@ -44,16 +44,16 @@ function toView(doc: DownloadRecord, ownerUsername?: string): DownloadView {
     title: doc.title || null,
     artist: doc.artist || null,
     kind: doc.kind || null,
-    state: doc.state || "Queued",
+    state: doc.state || 'Queued',
     progress: Number(doc.progress || 0),
     done: Boolean(doc.done),
     ok: Boolean(doc.ok),
-    message: doc.message || "",
-    outDir: doc.out_dir || "",
+    message: doc.message || '',
+    outDir: doc.out_dir || '',
     createdAt:
       doc.createdAt instanceof Date
         ? doc.createdAt.toISOString()
-        : String(doc.createdAt || ""),
+        : String(doc.createdAt || ''),
   };
 }
 
@@ -67,30 +67,30 @@ export async function createDownload(input: {
 }): Promise<void> {
   const db = await getDb();
   const now = new Date();
-  await db.collection<DownloadRecord>("downloads").insertOne({
+  await db.collection<DownloadRecord>('downloads').insertOne({
     jobId: input.jobId,
     ownerId: input.ownerId,
     url: input.url,
     title: input.title || undefined,
     artist: input.artist || undefined,
     kind: input.kind || undefined,
-    state: "Queued",
+    state: 'Queued',
     progress: 0,
     done: false,
     ok: false,
-    message: "",
-    out_dir: "",
+    message: '',
+    out_dir: '',
     createdAt: now,
     updatedAt: now,
   });
 }
 
 export async function getDownload(
-  jobId: string,
+  jobId: string
 ): Promise<DownloadRecord | null> {
   const db = await getDb();
   const doc = await db
-    .collection<DownloadRecord>("downloads")
+    .collection<DownloadRecord>('downloads')
     .findOne({ jobId });
   return doc ? { ...doc } : null;
 }
@@ -100,43 +100,42 @@ export async function updateDownload(
   fields: Partial<
     Pick<
       DownloadRecord,
-      "state" | "progress" | "done" | "ok" | "message" | "out_dir"
+      'state' | 'progress' | 'done' | 'ok' | 'message' | 'out_dir'
     >
-  >,
+  >
 ): Promise<void> {
   const db = await getDb();
-  await db.collection<DownloadRecord>("downloads").updateOne(
-    { jobId },
-    { $set: { ...fields, updatedAt: new Date() } },
-  );
+  await db
+    .collection<DownloadRecord>('downloads')
+    .updateOne({ jobId }, { $set: { ...fields, updatedAt: new Date() } });
 }
 
 export async function listDownloads(
   userId: string,
-  isAdmin: boolean,
+  isAdmin: boolean
 ): Promise<DownloadView[]> {
   const db = await getDb();
   const filter = isAdmin ? {} : { ownerId: userId };
   const docs = await db
-    .collection<DownloadRecord>("downloads")
+    .collection<DownloadRecord>('downloads')
     .find(filter)
     .sort({ createdAt: -1 })
     .limit(100)
     .toArray();
   let usernames = new Map<string, string>();
   if (isAdmin) {
-    const ids = [...new Set(docs.map((doc) => doc.ownerId))]
-      .filter((id) => ObjectId.isValid(id))
-      .map((id) => new ObjectId(id));
+    const ids = [...new Set(docs.map(doc => doc.ownerId))]
+      .filter(id => ObjectId.isValid(id))
+      .map(id => new ObjectId(id));
     if (ids.length) {
       const users = await db
-        .collection("users")
+        .collection('users')
         .find({ _id: { $in: ids } })
         .toArray();
       usernames = new Map(
-        users.map((u) => [u._id.toString(), u.username as string]),
+        users.map(u => [u._id.toString(), u.username as string])
       );
     }
   }
-  return docs.map((doc) => toView(doc, usernames.get(doc.ownerId)));
+  return docs.map(doc => toView(doc, usernames.get(doc.ownerId)));
 }

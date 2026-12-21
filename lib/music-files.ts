@@ -1,13 +1,13 @@
-import fs from "node:fs";
-import path from "node:path";
+import fs from 'node:fs';
+import path from 'node:path';
 
 const AUDIO_EXTENSIONS = new Set([
-  ".m4a",
-  ".alac",
-  ".mp3",
-  ".flac",
-  ".aac",
-  ".wav",
+  '.m4a',
+  '.alac',
+  '.mp3',
+  '.flac',
+  '.aac',
+  '.wav',
 ]);
 const INDEX_TTL_MS = 30_000;
 
@@ -24,13 +24,13 @@ interface IndexCache {
 let cache: IndexCache | null = null;
 
 function musicDir(): string {
-  return process.env.MUSIC_DIR || "/srv/music";
+  return process.env.MUSIC_DIR || '/srv/music';
 }
 
 function normalize(text: string): string {
-  return String(text || "")
+  return String(text || '')
     .toLowerCase()
-    .replace(/[^\p{L}\p{N}]+/gu, " ")
+    .replace(/[^\p{L}\p{N}]+/gu, ' ')
     .trim();
 }
 
@@ -42,7 +42,7 @@ function walk(dir: string, root: string, out: IndexEntry[]): void {
     return;
   }
   for (const entry of entries) {
-    if (entry.name.startsWith(".")) continue;
+    if (entry.name.startsWith('.')) continue;
     const full = path.join(dir, entry.name);
     if (entry.isDirectory()) {
       walk(full, root, out);
@@ -65,16 +65,16 @@ function buildIndex(): IndexEntry[] {
 function lookup(
   entries: IndexEntry[],
   title: string,
-  artist: string,
+  artist: string
 ): IndexEntry | null {
   const key = normalize(`${artist} - ${title}`);
   if (!key) return null;
-  const exact = entries.find((entry) => entry.key === key);
+  const exact = entries.find(entry => entry.key === key);
   if (exact) return exact;
   const titleKey = normalize(title);
   if (!titleKey) return null;
   const matches = entries.filter(
-    (entry) => entry.key === titleKey || entry.key.endsWith(` ${titleKey}`),
+    entry => entry.key === titleKey || entry.key.endsWith(` ${titleKey}`)
   );
   return matches.length === 1 ? matches[0] : null;
 }
@@ -82,7 +82,7 @@ function lookup(
 export function findTrackFile(
   title: string,
   artist: string,
-  { refresh = false }: { refresh?: boolean } = {},
+  { refresh = false }: { refresh?: boolean } = {}
 ): { absolutePath: string; filename: string } | null {
   const now = Date.now();
   if (refresh || !cache || cache.expires <= now) {

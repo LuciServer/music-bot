@@ -1,7 +1,7 @@
-import { NextRequest, NextResponse } from "next/server";
-import { authorize } from "../../../lib/auth";
-import { startDownload } from "../../../lib/downloader";
-import { createDownload } from "../../../lib/downloads";
+import { NextRequest, NextResponse } from 'next/server';
+import { authorize } from '@/lib/auth';
+import { startDownload } from '@/lib/downloader';
+import { createDownload } from '@/lib/downloads';
 
 export async function POST(request: NextRequest) {
   const { user, response } = await authorize(request);
@@ -13,7 +13,7 @@ export async function POST(request: NextRequest) {
       artist?: unknown;
       kind?: unknown;
     };
-    if (typeof body.url !== "string") throw new Error("missing url");
+    if (typeof body.url !== 'string') throw new Error('missing url');
     const id = await startDownload(body.url);
     await createDownload({
       jobId: id,

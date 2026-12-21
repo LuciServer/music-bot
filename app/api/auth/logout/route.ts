@@ -1,9 +1,5 @@
-import { NextRequest, NextResponse } from "next/server";
-import {
-  SESSION_COOKIE,
-  clearSessionCookie,
-  destroySession,
-} from "../../../../lib/auth";
+import { NextRequest, NextResponse } from 'next/server';
+import { SESSION_COOKIE, clearSessionCookie, destroySession } from '@/lib/auth';
 
 export async function POST(request: NextRequest) {
   const token = request.cookies.get(SESSION_COOKIE)?.value;

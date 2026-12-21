@@ -1,0 +1,8 @@
+.next/
+node_modules/
+templates/
+config/cookies.txt
+config/apple-auth.json
+uv.lock
+package-lock.json
+.env

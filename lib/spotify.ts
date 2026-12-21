@@ -22,14 +22,14 @@ interface TokenCache {
 let tokenCache: TokenCache | null = null;
 
 export function parseSpotifyPlaylistId(input: string): string | null {
-  const text = String(input || "").trim();
+  const text = String(input || '').trim();
   if (!text) return null;
   if (SPOTIFY_ID.test(text)) return text;
   const uri = text.match(/^spotify:playlist:([A-Za-z0-9]{22})$/);
   if (uri) return uri[1];
   try {
-    const url = new URL(text.includes("://") ? text : `https://${text}`);
-    if (url.hostname.toLowerCase() === "open.spotify.com") {
+    const url = new URL(text.includes('://') ? text : `https://${text}`);
+    if (url.hostname.toLowerCase() === 'open.spotify.com') {
       const match = url.pathname.match(/\/playlist\/([A-Za-z0-9]{22})/);
       if (match) return match[1];
     }
@@ -46,15 +46,16 @@ async function clientCredentialsToken(): Promise<string | null> {
   if (tokenCache && tokenCache.expires > Date.now() + 30_000) {
     return tokenCache.token;
   }
-  const res = await fetch("https://accounts.spotify.com/api/token", {
-    method: "POST",
+  const res = await fetch('https://accounts.spotify.com/api/token', {
+    method: 'POST',
     headers: {
       Authorization:
-        "Basic " + Buffer.from(`${clientId}:${clientSecret}`).toString("base64"),
-      "Content-Type": "application/x-www-form-urlencoded",
+        'Basic ' +
+        Buffer.from(`${clientId}:${clientSecret}`).toString('base64'),
+      'Content-Type': 'application/x-www-form-urlencoded',
     },
-    body: "grant_type=client_credentials",
-    cache: "no-store",
+    body: 'grant_type=client_credentials',
+    cache: 'no-store',
   });
   const data = (await res.json()) as {
     access_token?: string;
@@ -62,7 +63,7 @@ async function clientCredentialsToken(): Promise<string | null> {
     error_description?: string;
   };
   if (!res.ok || !data.access_token) {
-    throw new Error(data.error_description || "Spotify authentication failed");
+    throw new Error(data.error_description || 'Spotify authentication failed');
   }
   tokenCache = {
     token: data.access_token,
@@ -73,13 +74,13 @@ async function clientCredentialsToken(): Promise<string | null> {
 
 function cleanTracks(items: any[]): SpotifyTrack[] {
   return items
-    .map((entry) => {
+    .map(entry => {
       const track = entry?.track || entry?.item || entry;
-      if (!track || track.type === "episode" || !track.name) return null;
+      if (!track || track.type === 'episode' || !track.name) return null;
       const artist = ((track.artists || []) as { name?: string }[])
-        .map((a) => a.name)
+        .map(a => a.name)
         .filter(Boolean)
-        .join(", ");
+        .join(', ');
       return { title: String(track.name).trim(), artist: artist.trim() };
     })
     .filter((t): t is SpotifyTrack => Boolean(t));
@@ -87,14 +88,14 @@ function cleanTracks(items: any[]): SpotifyTrack[] {
 
 async function fetchViaApi(
   id: string,
-  token: string,
+  token: string
 ): Promise<SpotifyPlaylist> {
   const fields =
-    "name,description,tracks.total,tracks.items(track(name,type,artists(name))),tracks.next";
+    'name,description,tracks.total,tracks.items(track(name,type,artists(name))),tracks.next';
   const first = `https://api.spotify.com/v1/playlists/${id}?limit=100&fields=${encodeURIComponent(fields)}`;
   const res = await fetch(first, {
     headers: { Authorization: `Bearer ${token}` },
-    cache: "no-store",
+    cache: 'no-store',
   });
   const data = (await res.json()) as any;
   if (!res.ok) {
@@ -105,7 +106,7 @@ async function fetchViaApi(
   while (next && tracks.length < TRACK_LIMIT) {
     const pageRes = await fetch(next, {
       headers: { Authorization: `Bearer ${token}` },
-      cache: "no-store",
+      cache: 'no-store',
     });
     const page = (await pageRes.json()) as any;
     if (!pageRes.ok) break;
@@ -113,8 +114,8 @@ async function fetchViaApi(
     next = page.next || null;
   }
   return {
-    name: data.name || "Spotify playlist",
-    description: typeof data.description === "string" ? data.description : "",
+    name: data.name || 'Spotify playlist',
+    description: typeof data.description === 'string' ? data.description : '',
     tracks: tracks.slice(0, TRACK_LIMIT),
     truncated: tracks.length > TRACK_LIMIT,
   };
@@ -122,37 +123,39 @@ async function fetchViaApi(
 
 async function fetchViaEmbed(id: string): Promise<SpotifyPlaylist> {
   const res = await fetch(`https://open.spotify.com/embed/playlist/${id}`, {
-    headers: { "user-agent": "Mozilla/5.0" },
-    cache: "no-store",
+    headers: { 'user-agent': 'Mozilla/5.0' },
+    cache: 'no-store',
   });
   if (!res.ok) throw new Error(`Spotify embed returned ${res.status}`);
   const html = await res.text();
   const match = html.match(
-    /<script id="__NEXT_DATA__" type="application\/json">([\s\S]*?)<\/script>/,
+    /<script id="__NEXT_DATA__" type="application\/json">([\s\S]*?)<\/script>/
   );
-  if (!match) throw new Error("Spotify playlist data was not found");
+  if (!match) throw new Error('Spotify playlist data was not found');
   const data = JSON.parse(match[1]) as any;
   const entity = data?.props?.pageProps?.state?.data?.entity;
-  if (!entity) throw new Error("Spotify playlist not found or is private");
+  if (!entity) throw new Error('Spotify playlist not found or is private');
   const tracks: SpotifyTrack[] = (entity.trackList || [])
     .map((track: any) => ({
-      title: String(track.title || "").trim(),
-      artist: String(track.subtitle || "").replace(/\u00a0/g, " ").trim(),
+      title: String(track.title || '').trim(),
+      artist: String(track.subtitle || '')
+        .replace(/\u00a0/g, ' ')
+        .trim(),
     }))
     .filter((track: SpotifyTrack) => track.title);
   return {
-    name: entity.name || entity.title || "Spotify playlist",
-    description: "",
+    name: entity.name || entity.title || 'Spotify playlist',
+    description: '',
     tracks: tracks.slice(0, EMBED_TRACK_LIMIT),
     truncated: tracks.length > EMBED_TRACK_LIMIT,
   };
 }
 
 export async function fetchSpotifyPlaylist(
-  input: string,
+  input: string
 ): Promise<SpotifyPlaylist> {
   const id = parseSpotifyPlaylistId(input);
-  if (!id) throw new Error("Invalid Spotify playlist link or ID");
+  if (!id) throw new Error('Invalid Spotify playlist link or ID');
   const token = await clientCredentialsToken();
   if (token) return fetchViaApi(id, token);
   return fetchViaEmbed(id);

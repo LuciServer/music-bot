@@ -8,7 +8,9 @@
     "start": "next start",
     "test": "node --test lib/*.test.ts",
     "typecheck": "tsc --noEmit",
-    "seed-admin": "node scripts/seed-admin.ts"
+    "seed-admin": "node scripts/seed-admin.ts",
+    "format": "prettier --check .",
+    "format:fix": "prettier --write ."
   },
   "dependencies": {
     "class-variance-authority": "^0.7.1",
@@ -31,6 +33,7 @@
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
     "postcss": "^8.5.35",
+    "prettier": "^3.10.3",
     "tailwindcss": "^4.3.5",
     "typescript": "^7.1.2"
   }

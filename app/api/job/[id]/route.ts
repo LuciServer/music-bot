@@ -1,19 +1,19 @@
-import { NextRequest, NextResponse } from "next/server";
-import { authorize } from "../../../../lib/auth";
-import { getJob } from "../../../../lib/downloader";
-import { getDownload, updateDownload } from "../../../../lib/downloads";
+import { NextRequest, NextResponse } from 'next/server';
+import { authorize } from '@/lib/auth';
+import { getJob } from '@/lib/downloader';
+import { getDownload, updateDownload } from '@/lib/downloads';
 
 export async function GET(
   request: NextRequest,
-  { params }: { params: Promise<{ id: string }> },
+  { params }: { params: Promise<{ id: string }> }
 ) {
   const { user, response } = await authorize(request);
   if (response) return response;
   const { id } = await params;
   try {
     const record = await getDownload(id);
-    if (record && record.ownerId !== user.id && user.role !== "admin") {
-      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    if (record && record.ownerId !== user.id && user.role !== 'admin') {
+      return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
     }
     const job = await getJob(id);
     if (record) {
