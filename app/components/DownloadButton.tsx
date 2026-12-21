@@ -89,22 +89,19 @@ export default function DownloadButton({
       : "Download";
 
   return (
-    <div className="flex min-w-0 max-w-full items-center">
-      <Button
-        type="button"
-        size="sm"
-        onClick={start}
-        disabled={running}
-        title={label}
-        className="min-w-0 max-w-full"
-      >
-        {running ? (
-          <Loader2Icon className="size-4 shrink-0 animate-spin" />
-        ) : (
-          <DownloadIcon className="size-4 shrink-0" />
-        )}
-        <span className="truncate">{label}</span>
-      </Button>
-    </div>
+    <Button
+      type="button"
+      size="icon-sm"
+      onClick={start}
+      disabled={running}
+      title={label}
+      aria-label={label}
+    >
+      {running ? (
+        <Loader2Icon className="size-4 animate-spin" />
+      ) : (
+        <DownloadIcon className="size-4" />
+      )}
+    </Button>
   );
 }
