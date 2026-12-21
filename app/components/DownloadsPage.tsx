@@ -94,7 +94,7 @@ export default function DownloadsPage() {
           <span>Loading…</span>
         </div>
       ) : (
-        <div className="mt-4 max-w-3xl overflow-hidden rounded-2xl border border-paper/10 bg-ink/60">
+        <div className="mt-4 w-full overflow-hidden rounded-2xl border border-paper/10 bg-ink/60">
           <Table className="table-fixed">
             <TableHeader>
               <TableRow className="border-paper/10 hover:bg-transparent">
@@ -104,10 +104,13 @@ export default function DownloadsPage() {
                 <TableHead className="h-10 px-2 text-[0.65rem] font-semibold tracking-[0.16em] text-paper/40 uppercase">
                   Track
                 </TableHead>
-                <TableHead className="h-10 w-56 px-4 text-[0.65rem] font-semibold tracking-[0.16em] text-paper/40 uppercase max-sm:w-40">
+                <TableHead className="h-10 w-44 px-2 text-[0.65rem] font-semibold tracking-[0.16em] text-paper/40 uppercase max-sm:w-32">
                   Status
                 </TableHead>
-                <TableHead className="h-10 w-24 px-4 text-right text-[0.65rem] font-semibold tracking-[0.16em] text-paper/40 uppercase">
+                <TableHead className="h-10 w-[34%] px-2 text-[0.65rem] font-semibold tracking-[0.16em] text-paper/40 uppercase">
+                  Location
+                </TableHead>
+                <TableHead className="h-10 w-20 px-4 text-right text-[0.65rem] font-semibold tracking-[0.16em] text-paper/40 uppercase">
                   Save
                 </TableHead>
               </TableRow>
@@ -116,7 +119,7 @@ export default function DownloadsPage() {
               {downloads.length === 0 ? (
                 <TableRow className="hover:bg-transparent">
                   <TableCell
-                    colSpan={4}
+                    colSpan={5}
                     className="h-24 text-center text-sm text-paper/50"
                   >
                     No downloads yet.
@@ -147,7 +150,7 @@ export default function DownloadsPage() {
                         </small>
                       </div>
                     </TableCell>
-                    <TableCell className="w-56 px-4 py-2.5 text-sm whitespace-normal max-sm:w-40">
+                    <TableCell className="w-44 px-2 py-2.5 text-sm whitespace-normal max-sm:w-32">
                       <span
                         className={
                           d.done
@@ -156,15 +159,28 @@ export default function DownloadsPage() {
                               : "text-red-300"
                             : "text-paper/60"
                         }
+                        title={d.message}
                       >
                         {d.done
                           ? d.ok
-                            ? d.message || "Done"
+                            ? "Done"
                             : d.message || "Failed"
                           : `${d.state} ${d.progress}%`}
                       </span>
                     </TableCell>
-                    <TableCell className="w-24 px-4 py-2.5 text-right">
+                    <TableCell className="w-[34%] px-2 py-2.5">
+                      {d.outDir ? (
+                        <span
+                          className="font-mono text-xs break-all text-paper/60"
+                          title={d.outDir}
+                        >
+                          {d.outDir}
+                        </span>
+                      ) : (
+                        <span className="text-xs text-paper/30">—</span>
+                      )}
+                    </TableCell>
+                    <TableCell className="w-20 px-4 py-2.5 text-right">
                       {d.ok && d.kind === "song" && d.title && d.artist ? (
                         <div className="flex justify-end">
                           <SaveToDeviceButton

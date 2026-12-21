@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { Fragment, useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Loader2Icon, Share2Icon, Trash2Icon } from "lucide-react";
@@ -35,6 +35,12 @@ interface PlaylistViewProps {
   add: string;
   isAdmin: boolean;
   canShare: boolean;
+}
+
+function formatDuration(ms: number): string {
+  if (!ms) return "";
+  const total = Math.round(ms / 1000);
+  return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, "0")}`;
 }
 
 export default function PlaylistView({
@@ -272,84 +278,106 @@ export default function PlaylistView({
                       <TableHead className="h-10 px-2 text-[0.65rem] font-semibold tracking-[0.16em] text-paper/40 uppercase">
                         Title
                       </TableHead>
+                      <TableHead className="h-10 w-16 px-2 text-right text-[0.65rem] font-semibold tracking-[0.16em] text-paper/40 uppercase">
+                        Time
+                      </TableHead>
                       <TableHead className="h-10 w-28 px-4 text-right text-[0.65rem] font-semibold tracking-[0.16em] text-paper/40 uppercase">
                         Actions
                       </TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
-                    {playlist.tracks.map((t, index) => (
-                      <TableRow
-                        key={t.id}
-                        className="group border-paper/[0.06] hover:bg-paper/[0.05]"
-                      >
-                        <TableCell className="w-12 px-4 py-2.5 text-right text-sm tabular-nums text-paper/40 transition group-hover:text-lemon">
-                          {index + 1}
-                        </TableCell>
-                        <TableCell className="px-2 py-2.5">
-                          {t.catalogId ? (
-                            <Link
-                              href={`/songs/${encodeURIComponent(t.catalogId)}`}
-                              className="flex min-w-0 items-center gap-3.5 hover:underline"
-                            >
-                              <div className="size-11 shrink-0 overflow-hidden rounded-md bg-gradient-to-br from-blue-deep to-ink">
-                                {t.artwork ? (
-                                  <img
-                                    src={t.artwork}
-                                    alt=""
-                                    loading="lazy"
-                                    className="size-full object-cover"
-                                  />
-                                ) : null}
-                              </div>
-                              <div className="grid min-w-0">
-                                <strong className="truncate text-sm font-semibold">
-                                  {t.title}
-                                </strong>
-                                <small className="truncate text-xs text-paper/55">
-                                  {t.artist}
-                                </small>
-                              </div>
-                            </Link>
-                          ) : (
-                            <div className="flex min-w-0 items-center gap-3.5">
-                              <div className="size-11 shrink-0 overflow-hidden rounded-md bg-gradient-to-br from-blue-deep to-ink">
-                                {t.artwork ? (
-                                  <img
-                                    src={t.artwork}
-                                    alt=""
-                                    loading="lazy"
-                                    className="size-full object-cover"
-                                  />
-                                ) : null}
-                              </div>
-                              <div className="grid min-w-0">
-                                <strong className="truncate text-sm font-semibold">
-                                  {t.title}
-                                </strong>
-                                <small className="truncate text-xs text-paper/55">
-                                  {t.artist}
-                                </small>
-                              </div>
-                            </div>
-                          )}
-                        </TableCell>
-                        <TableCell className="w-28 px-4 py-2.5 text-right">
-                          <div className="flex items-center justify-end gap-1.5 opacity-75 transition group-hover:opacity-100">
-                            <SaveToDeviceButton
-                              title={t.title}
-                              artist={t.artist}
-                            />
-                            <DownloadButton
-                              url={t.url}
-                              title={t.title}
-                              artist={t.artist}
-                              kind="song"
-                            />
+                    {playlist.tracks.map((t, index) => {
+                      const disc = t.discNumber || 1;
+                      const showDisc =
+                        playlist.tracks.some(
+                          (track) => (track.discNumber || 1) > 1,
+                        ) &&
+                        (index === 0 ||
+                          (playlist.tracks[index - 1].discNumber || 1) !== disc);
+                      const titleContent = (
+                        <>
+                          <div className="size-11 shrink-0 overflow-hidden rounded-md bg-gradient-to-br from-blue-deep to-ink">
+                            {t.artwork ? (
+                              <img
+                                src={t.artwork}
+                                alt=""
+                                loading="lazy"
+                                className="size-full object-cover"
+                              />
+                            ) : null}
                           </div>
-                        </TableCell>
-                      </TableRow>
-                    ))}
+                          <div className="grid min-w-0">
+                            <span className="flex min-w-0 items-center gap-2">
+                              <strong className="truncate text-sm font-semibold">
+                                {t.title}
+                              </strong>
+                              {t.explicit ? (
+                                <span className="shrink-0 rounded bg-lemon/15 px-1 text-[0.6rem] font-bold text-lemon">
+                                  E
+                                </span>
+                              ) : null}
+                            </span>
+                            <small className="truncate text-xs text-paper/55">
+                              {t.artist}
+                              {t.composer && t.composer !== t.artist
+                                ? ` · ${t.composer}`
+                                : ""}
+                            </small>
+                          </div>
+                        </>
+                      );
+                      return (
+                        <Fragment key={t.id}>
+                          {showDisc ? (
+                            <TableRow className="border-paper/[0.06] hover:bg-transparent">
+                              <TableCell
+                                colSpan={4}
+                                className="px-4 py-2 text-[0.65rem] font-semibold tracking-[0.16em] text-paper/40 uppercase"
+                              >
+                                Disc {disc}
+                              </TableCell>
+                            </TableRow>
+                          ) : null}
+                          <TableRow className="group border-paper/[0.06] hover:bg-paper/[0.05]">
+                            <TableCell className="w-12 px-4 py-2.5 text-right text-sm tabular-nums text-paper/40 transition group-hover:text-lemon">
+                              {index + 1}
+                            </TableCell>
+                            <TableCell className="px-2 py-2.5">
+                              {t.catalogId ? (
+                                <Link
+                                  href={`/songs/${encodeURIComponent(t.catalogId)}`}
+                                  className="flex min-w-0 items-center gap-3.5 hover:underline"
+                                >
+                                  {titleContent}
+                                </Link>
+                              ) : (
+                                <div className="flex min-w-0 items-center gap-3.5">
+                                  {titleContent}
+                                </div>
+                              )}
+                            </TableCell>
+                            <TableCell className="w-16 px-2 py-2.5 text-right text-xs tabular-nums text-paper/45">
+                              {formatDuration(t.durationMs || 0)}
+                            </TableCell>
+                            <TableCell className="w-28 px-4 py-2.5 text-right">
+                              <div className="flex items-center justify-end gap-1.5 opacity-75 transition group-hover:opacity-100">
+                                <SaveToDeviceButton
+                                  title={t.title}
+                                  artist={t.artist}
+                                />
+                                <DownloadButton
+                                  url={t.url}
+                                  title={t.title}
+                                  artist={t.artist}
+                                  kind="song"
+                                />
+                              </div>
+                            </TableCell>
+                          </TableRow>
+                        </Fragment>
+                      );
+                    })}
                   </TableBody>
                 </Table>
               </div>

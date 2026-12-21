@@ -33,6 +33,12 @@ export interface PlaylistTrack {
   artwork: string;
   url: string | null;
   catalogId?: string | null;
+  durationMs?: number;
+  trackNumber?: number;
+  discNumber?: number;
+  explicit?: boolean;
+  hasLyrics?: boolean;
+  composer?: string;
 }
 
 export interface PlaylistDetail {

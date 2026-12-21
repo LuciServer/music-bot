@@ -380,6 +380,7 @@ export async function getLibraryPlaylist(
         const url: string | null =
           resolvedUrl ||
           (catalogId ? `${WEB_ORIGIN}/${sf}/song/${catalogId}` : null);
+        const cat: Raw = rel?.attributes || {};
         return {
           id: track.id,
           title: ta.name || "Unknown",
@@ -387,6 +388,13 @@ export async function getLibraryPlaylist(
           artwork: artworkUrl(ta),
           url,
           catalogId,
+          durationMs: Number(ta.durationInMillis || cat.durationInMillis || 0),
+          trackNumber: Number(ta.trackNumber || cat.trackNumber || 0),
+          discNumber: Number(ta.discNumber || cat.discNumber || 1),
+          explicit:
+            (ta.contentRating || cat.contentRating) === "explicit",
+          hasLyrics: Boolean(ta.hasLyrics ?? cat.hasLyrics),
+          composer: ta.composerName || cat.composerName || "",
         };
       });
       return {
