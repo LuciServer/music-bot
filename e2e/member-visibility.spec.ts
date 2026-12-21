@@ -1,11 +1,13 @@
 import { expect, test } from '@playwright/test';
+import process from 'node:process';
+import { E2E_ADMIN, E2E_USER } from '../playwright.config';
 import { PLAYLISTS, loginAs, logout, stubAppleEndpoints } from './fixtures';
 
 test.describe('member RBAC and visibility', () => {
   test('member sees only member-owned and shared playlists after server filtering', async ({
     page,
   }) => {
-    await loginAs(page, 'e2e-member', 'e2e-member-pass');
+    await loginAs(page, E2E_USER.username, E2E_USER.password);
     // Real server filtering: when Apple cookies are present locally, the
     // member's library must never include the admin-private playlist. In CI
     // (no Apple session) the route returns 502 — the UI part below stays
@@ -27,7 +29,7 @@ test.describe('member RBAC and visibility', () => {
   test('member has no admin nav and gets 403 on admin API', async ({
     page,
   }) => {
-    await loginAs(page, 'e2e-member', 'e2e-member-pass');
+    await loginAs(page, E2E_USER.username, E2E_USER.password);
     await expect(page.getByRole('link', { name: 'Users' })).toHaveCount(0);
     expect((await page.request.get('/api/admin/users')).status()).toBe(403);
     expect((await page.request.get('/api/playlists/p-admin')).status()).toBe(
@@ -45,7 +47,7 @@ test.describe('member RBAC and visibility', () => {
   test('member sees read-only UI for shared playlist and owner UI for own playlist', async ({
     page,
   }) => {
-    await loginAs(page, 'e2e-member', 'e2e-member-pass');
+    await loginAs(page, E2E_USER.username, E2E_USER.password);
     await stubAppleEndpoints(page, [PLAYLISTS.memberOwned, PLAYLISTS.shared]);
 
     await page.goto('/playlists/p-shared');
@@ -72,7 +74,7 @@ test.describe('member RBAC and visibility', () => {
   });
 
   test('member sees only own downloads; admin sees all', async ({ page }) => {
-    await loginAs(page, 'e2e-member', 'e2e-member-pass');
+    await loginAs(page, E2E_USER.username, E2E_USER.password);
     await page.goto('/downloads');
     await expect(page.getByText('Member Song')).toBeVisible();
     await expect(page.getByText('Admin Song')).toHaveCount(0);
@@ -83,7 +85,7 @@ test.describe('member RBAC and visibility', () => {
     expect(list).toEqual(['Member Song']);
 
     await logout(page);
-    await loginAs(page, 'e2e-admin', 'e2e-admin-pass');
+    await loginAs(page, E2E_ADMIN.username, E2E_ADMIN.password);
     await page.goto('/downloads');
     await expect(page.getByText('Member Song')).toBeVisible();
     await expect(page.getByText('Admin Song')).toBeVisible();
@@ -102,16 +104,25 @@ test.describe('member RBAC and visibility', () => {
   test('change password flow works and old password is rejected', async ({
     page,
   }) => {
-    await loginAs(page, 'e2e-admin', 'e2e-admin-pass');
+    await loginAs(page, E2E_ADMIN.username, E2E_ADMIN.password);
     const created = await page.request.post('/api/admin/users', {
-      data: { username: 'e2e-pwuser', password: 'pwuser-pass' },
+      data: {
+        username: 'e2e-pwuser',
+        password: process.env.E2E_PWUSER_PASSWORD || 'pwuser-pass',
+      },
     });
     expect(created.status()).toBe(201);
     await logout(page);
 
-    await loginAs(page, 'e2e-pwuser', 'pwuser-pass');
+    await loginAs(
+      page,
+      'e2e-pwuser',
+      process.env.E2E_PWUSER_PASSWORD || 'pwuser-pass'
+    );
     await page.getByRole('button', { name: 'e2e-pwuser' }).click();
-    await page.getByPlaceholder('Current password').fill('pwuser-pass');
+    await page
+      .getByPlaceholder('Current password')
+      .fill(process.env.E2E_PWUSER_PASSWORD || 'pwuser-pass');
     await page
       .getByPlaceholder('New password (6+ chars)')
       .fill('pwuser-new-pass');
@@ -120,7 +131,9 @@ test.describe('member RBAC and visibility', () => {
     await logout(page);
 
     await page.getByLabel('Username').fill('e2e-pwuser');
-    await page.getByLabel('Password', { exact: true }).fill('pwuser-pass');
+    await page
+      .getByLabel('Password', { exact: true })
+      .fill(process.env.E2E_PWUSER_PASSWORD || 'pwuser-pass');
     await page.getByRole('button', { name: 'Sign in' }).click();
     await expect(page.getByText('Invalid username or password')).toBeVisible();
     await page.getByLabel('Password', { exact: true }).fill('pwuser-new-pass');

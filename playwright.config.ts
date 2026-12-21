@@ -1,9 +1,23 @@
 import { defineConfig, devices } from '@playwright/test';
+import process from 'node:process';
+
+// E2E credentials live in .env.test (gitignored; see .env.test.example).
+try {
+  process.loadEnvFile('.env.test');
+} catch {
+  // .env.test optional; CI supplies the same vars via the job env.
+}
 
 export const E2E_PORT = 3011;
 export const E2E_DB = 'music_bot_e2e';
-export const E2E_ADMIN = { username: 'e2e-admin', password: 'e2e-admin-pass' };
-export const E2E_USER = { username: 'e2e-member', password: 'e2e-member-pass' };
+export const E2E_ADMIN = {
+  username: process.env.ADMIN_USERNAME || 'e2e-admin',
+  password: process.env.ADMIN_PASSWORD || 'e2e-admin-pass',
+};
+export const E2E_USER = {
+  username: process.env.E2E_USER_USERNAME || 'e2e-member',
+  password: process.env.E2E_USER_PASSWORD || 'e2e-member-pass',
+};
 
 export default defineConfig({
   testDir: './e2e',

@@ -33,3 +33,6 @@ test-results/
 # coverage
 .coverage
 coverage/
+
+# Playwright E2E credentials
+.env.test

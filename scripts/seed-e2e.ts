@@ -1,6 +1,11 @@
 import process from 'node:process';
 
 try {
+  process.loadEnvFile('.env.test');
+} catch {
+  // .env.test optional when vars are exported.
+}
+try {
   process.loadEnvFile('.env');
 } catch {
   // .env optional when vars are exported.

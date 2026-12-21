@@ -1,11 +1,12 @@
 import { expect, test } from '@playwright/test';
+import { E2E_ADMIN, E2E_USER } from '../playwright.config';
 import { PLAYLISTS, loginAs, logout, stubAppleEndpoints } from './fixtures';
 
 test.describe('admin sharing and management', () => {
   test('admin sees all playlists and can grant/revoke member access', async ({
     page,
   }) => {
-    await loginAs(page, 'e2e-admin', 'e2e-admin-pass');
+    await loginAs(page, E2E_ADMIN.username, E2E_ADMIN.password);
     await stubAppleEndpoints(page, [
       PLAYLISTS.adminPrivate,
       PLAYLISTS.memberOwned,
@@ -20,7 +21,7 @@ test.describe('admin sharing and management', () => {
     await page.getByRole('button', { name: 'Share playlist' }).click();
     const dialog = page.getByRole('dialog');
     await expect(dialog).toBeVisible();
-    const memberRow = dialog.locator('li', { hasText: 'e2e-member' });
+    const memberRow = dialog.locator('li', { hasText: E2E_USER.username });
     await memberRow.getByRole('button', { name: 'Grant access' }).click();
     await expect(memberRow.getByText('Has access')).toBeVisible();
 
@@ -30,18 +31,18 @@ test.describe('admin sharing and management', () => {
 
     // Member can now reach the playlist page.
     await logout(page);
-    await loginAs(page, 'e2e-member', 'e2e-member-pass');
+    await loginAs(page, E2E_USER.username, E2E_USER.password);
     const memberGet = await page.request.get('/api/playlists/p-admin');
     expect(memberGet.status()).not.toBe(403);
 
     // Revoke again as admin.
     await logout(page);
-    await loginAs(page, 'e2e-admin', 'e2e-admin-pass');
+    await loginAs(page, E2E_ADMIN.username, E2E_ADMIN.password);
     await page.goto('/playlists/p-admin');
     await page.getByRole('button', { name: 'Share playlist' }).click();
     const row2 = page
       .getByRole('dialog')
-      .locator('li', { hasText: 'e2e-member' });
+      .locator('li', { hasText: E2E_USER.username });
     await row2.getByRole('button', { name: 'Revoke' }).click();
     await expect(row2.getByText('No access')).toBeVisible();
     await page.keyboard.press('Escape');
@@ -50,7 +51,7 @@ test.describe('admin sharing and management', () => {
   });
 
   test('admin sees playlist owner and shared users', async ({ page }) => {
-    await loginAs(page, 'e2e-admin', 'e2e-admin-pass');
+    await loginAs(page, E2E_ADMIN.username, E2E_ADMIN.password);
     // Stub library with ownership info as the admin API returns it.
     await page.route('**/api/library**', route =>
       route.fulfill({
@@ -60,10 +61,14 @@ test.describe('admin sharing and management', () => {
           playlists: [
             {
               ...PLAYLISTS.adminPrivate,
-              owner: 'e2e-admin',
-              sharedWith: ['e2e-member'],
+              owner: E2E_ADMIN.username,
+              sharedWith: [E2E_USER.username],
             },
-            { ...PLAYLISTS.memberOwned, owner: 'e2e-member', sharedWith: [] },
+            {
+              ...PLAYLISTS.memberOwned,
+              owner: E2E_USER.username,
+              sharedWith: [],
+            },
           ],
           songs: [],
           albums: [],
@@ -89,8 +94,8 @@ test.describe('admin sharing and management', () => {
             description: '',
             artwork: '',
             tracks: [],
-            owner: 'e2e-admin',
-            sharedWith: ['e2e-member'],
+            owner: E2E_ADMIN.username,
+            sharedWith: [E2E_USER.username],
           },
           addResults: [],
           canManage: true,
@@ -99,17 +104,23 @@ test.describe('admin sharing and management', () => {
     );
     await page.goto('/playlists/p-admin');
     await expect(
-      page.getByText('Owner: e2e-admin · Shared with e2e-member')
+      page.getByText(
+        `Owner: ${E2E_ADMIN.username} · Shared with ${E2E_USER.username}`
+      )
     ).toBeVisible();
   });
 
   test('admin can create a user, reset password, disable, and delete', async ({
     page,
   }) => {
-    await loginAs(page, 'e2e-admin', 'e2e-admin-pass');
+    await loginAs(page, E2E_ADMIN.username, E2E_ADMIN.password);
     await page.goto('/admin/users');
-    await expect(page.locator('tr', { hasText: 'e2e-admin' })).toBeVisible();
-    await expect(page.locator('tr', { hasText: 'e2e-member' })).toBeVisible();
+    await expect(
+      page.locator('tr', { hasText: E2E_ADMIN.username })
+    ).toBeVisible();
+    await expect(
+      page.locator('tr', { hasText: E2E_USER.username })
+    ).toBeVisible();
 
     await page.getByPlaceholder('Username').fill('e2e-created');
     await page.getByPlaceholder('Password (6+ chars)').fill('created-pass');
@@ -135,9 +146,9 @@ test.describe('admin sharing and management', () => {
   test('admin account cannot be disabled or deleted from platform', async ({
     page,
   }) => {
-    await loginAs(page, 'e2e-admin', 'e2e-admin-pass');
+    await loginAs(page, E2E_ADMIN.username, E2E_ADMIN.password);
     await page.goto('/admin/users');
-    const adminRow = page.locator('tr', { hasText: 'e2e-admin' });
+    const adminRow = page.locator('tr', { hasText: E2E_ADMIN.username });
     await expect(adminRow.getByText('Admin', { exact: true })).toBeVisible();
     await expect(adminRow.getByRole('button', { name: 'Delete' })).toHaveCount(
       0
@@ -150,7 +161,7 @@ test.describe('admin sharing and management', () => {
       username: string;
       id: string;
     }[];
-    const admin = users.find(u => u.username === 'e2e-admin')!;
+    const admin = users.find(u => u.username === E2E_ADMIN.username)!;
     expect(
       (
         await page.request.patch(`/api/admin/users/${admin.id}`, {
