@@ -13,15 +13,12 @@ function MediaList({ items, kind }: { items: MediaItem[]; kind: string }) {
   if (!items.length) return null;
   return (
     <ul className="grid list-none grid-cols-[repeat(auto-fill,minmax(220px,1fr))] gap-5 p-0">
-      {items.map((item) => (
-        <li
-          key={`${kind}-${item.id}`}
-          className="group rounded-2xl bg-ink/50 p-4 transition hover:bg-ink"
-        >
-          <Link
-            href={`/${kind === "song" ? "songs" : "albums"}/${encodeURIComponent(item.id)}`}
-            className="block text-paper no-underline"
-          >
+      {items.map((item) => {
+        const href = item.catalogId
+          ? `/${kind === "song" ? "songs" : "albums"}/${encodeURIComponent(item.catalogId)}`
+          : null;
+        const body = (
+          <>
             <div className="relative mb-4 overflow-hidden rounded-xl bg-gradient-to-br from-blue-deep to-ink shadow-lg shadow-black/40">
               {item.artwork ? (
                 <img
@@ -40,20 +37,34 @@ function MediaList({ items, kind }: { items: MediaItem[]; kind: string }) {
             <small className="block truncate text-[0.82rem] text-paper/55">
               {[item.artist, item.album].filter(Boolean).join(" · ")}
             </small>
-          </Link>
-          <div className="mt-4 flex min-w-0 flex-wrap items-center gap-2">
-            {kind === "song" ? (
-              <SaveToDeviceButton title={item.title} artist={item.artist} />
-            ) : null}
-            <DownloadButton
-              url={item.url}
-              title={item.title}
-              artist={item.artist}
-              kind={kind}
-            />
-          </div>
-        </li>
-      ))}
+          </>
+        );
+        return (
+          <li
+            key={`${kind}-${item.id}`}
+            className="group rounded-2xl bg-ink/50 p-4 transition hover:bg-ink"
+          >
+            {href ? (
+              <Link href={href} className="block text-paper no-underline">
+                {body}
+              </Link>
+            ) : (
+              <div className="block text-paper">{body}</div>
+            )}
+            <div className="mt-4 flex min-w-0 flex-wrap items-center gap-2">
+              {kind === "song" ? (
+                <SaveToDeviceButton title={item.title} artist={item.artist} />
+              ) : null}
+              <DownloadButton
+                url={item.url}
+                title={item.title}
+                artist={item.artist}
+                kind={kind}
+              />
+            </div>
+          </li>
+        );
+      })}
     </ul>
   );
 }

@@ -1,5 +1,6 @@
 export interface MediaItem {
   id: string;
+  catalogId?: string | null;
   title: string;
   artist: string;
   album?: string;

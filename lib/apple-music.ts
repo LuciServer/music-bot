@@ -39,6 +39,64 @@ const AMP_ORIGIN = "https://amp-api.music.apple.com";
 const JS_URI = /\/((?:assets\/)?index[~-][^/"\s]+\.js)/;
 const TOKEN = /"(eyJ[A-Za-z0-9_-]+\.eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+)"/;
 
+function catalogIdFromUrl(url: string | null | undefined): string | null {
+  if (!url) return null;
+  try {
+    const parsed = new URL(url);
+    const trackId = parsed.searchParams.get("i");
+    if (trackId && /^\d+$/.test(trackId)) return trackId;
+    const match = parsed.pathname.match(/\/(\d+)\/?$/);
+    return match ? match[1] : null;
+  } catch {
+    return null;
+  }
+}
+
+function albumIdFromUrl(url: string | null | undefined): string | null {
+  if (!url) return null;
+  try {
+    const parsed = new URL(url);
+    const match = parsed.pathname.match(/\/(\d+)\/?$/);
+    return match ? match[1] : null;
+  } catch {
+    return null;
+  }
+}
+
+let storefrontCache: Promise<string> | null = null;
+function defaultStorefront(): Promise<string> {
+  const env = (process.env.APPLE_STOREFRONT || "").toLowerCase();
+  if (env) return Promise.resolve(env);
+  if (!storefrontCache) {
+    storefrontCache = amp("/v1/me/storefront")
+      .then((data) => String(data?.data?.[0]?.id || "us").toLowerCase())
+      .catch(() => "us");
+  }
+  return storefrontCache;
+}
+
+async function catalogLookup(
+  kind: "songs" | "albums",
+  id: string,
+  params: AmpOptions["params"],
+): Promise<Raw> {
+  const primary = await defaultStorefront();
+  const storefronts = primary === "us" ? [primary] : [primary, "us"];
+  let lastError: unknown = null;
+  for (const sf of storefronts) {
+    try {
+      return await amp(`/v1/catalog/${sf}/${kind}/${encodeURIComponent(id)}`, {
+        params,
+      });
+    } catch (err) {
+      lastError = err;
+      const message = err instanceof Error ? err.message : String(err);
+      if (!message.includes("404")) throw err;
+    }
+  }
+  throw lastError instanceof Error ? lastError : new Error("Not found");
+}
+
 async function fetchDeveloperToken(): Promise<string> {
   const home = await fetch(WEB_ORIGIN, {
     headers: { "user-agent": "Mozilla/5.0" },
@@ -184,6 +242,7 @@ function toSong(item: Raw): MediaItem {
   const a: Raw = item.attributes || {};
   return {
     id: item.id,
+    catalogId: item.id,
     title: a.name || "Unknown",
     artist: a.artistName || "",
     album: a.albumName || "",
@@ -196,6 +255,7 @@ function toAlbum(item: Raw): MediaItem {
   const a: Raw = item.attributes || {};
   return {
     id: item.id,
+    catalogId: item.id,
     title: a.name || "Unknown",
     artist: a.artistName || "",
     artwork: artworkUrl(a),
@@ -207,12 +267,13 @@ export async function searchCatalog(
   term: string,
   { refresh = false }: { refresh?: boolean } = {},
 ): Promise<SearchResults> {
-  const key = `search:${STOREFRONT}:${term.toLowerCase()}`;
+  const sf = await defaultStorefront();
+  const key = `search:${sf}:${term.toLowerCase()}`;
   return withCache(
     key,
     CACHE_TTL_MS,
     async () => {
-      const data = await amp(`/v1/catalog/${STOREFRONT}/search`, {
+      const data = await amp(`/v1/catalog/${sf}/search`, {
         params: { term, types: "songs,albums", limit: 10 },
       });
       const results: Raw = data.results || {};
@@ -225,16 +286,24 @@ export async function searchCatalog(
   );
 }
 
-function libraryItem(item: Raw, kind: "song" | "album"): MediaItem {
+function libraryItem(
+  item: Raw,
+  kind: "song" | "album",
+  storefront: string,
+): MediaItem {
   const a: Raw = item.attributes || {};
   const rel: Raw | undefined = item.relationships?.catalog?.data?.[0];
-  const catalogId: string | undefined =
-    rel?.id || a.playParams?.catalogId || a.playParams?.id;
   const url: string | null =
     rel?.attributes?.url ||
-    (catalogId ? `${WEB_ORIGIN}/${STOREFRONT}/${kind}/${catalogId}` : null);
+    (() => {
+      const id = rel?.id || a.playParams?.catalogId || catalogIdFromUrl(a.url);
+      return id ? `${WEB_ORIGIN}/${storefront}/${kind}/${id}` : null;
+    })();
+  const catalogId =
+    rel?.id || catalogIdFromUrl(url) || a.playParams?.catalogId || null;
   return {
     id: item.id,
+    catalogId,
     title: a.name || "Unknown",
     artist: a.artistName || a.curatorName || "",
     artwork: artworkUrl(a),
@@ -254,6 +323,7 @@ export async function getLibrary({
         amp("/v1/me/library/songs", { params: { limit: 100, include: "catalog" } }),
         amp("/v1/me/library/albums", { params: { limit: 100, include: "catalog" } }),
       ]);
+      const sf = await defaultStorefront();
       return {
         playlists: (playlists.data || []).map((item: Raw) => {
           const a: Raw = item.attributes || {};
@@ -264,8 +334,8 @@ export async function getLibrary({
             artwork: artworkUrl(a),
           };
         }),
-        songs: (songs.data || []).map((item: Raw) => libraryItem(item, "song")),
-        albums: (albums.data || []).map((item: Raw) => libraryItem(item, "album")),
+        songs: (songs.data || []).map((item: Raw) => libraryItem(item, "song", sf)),
+        albums: (albums.data || []).map((item: Raw) => libraryItem(item, "album", sf)),
       };
     },
     refresh,
@@ -295,23 +365,28 @@ export async function getLibraryPlaylist(
         typeof a.description === "string"
           ? a.description
           : a.description?.standard || "";
+      const sf = await defaultStorefront();
       const tracks: PlaylistTrack[] = (
         item.relationships?.tracks?.data || []
       ).map((track: Raw) => {
         const ta: Raw = track.attributes || {};
         const rel: Raw | undefined = track.relationships?.catalog?.data?.[0];
-        const catalogId: string | undefined =
-          rel?.id || ta.playParams?.catalogId || ta.playParams?.id;
+        const resolvedUrl: string | null = rel?.attributes?.url || null;
+        const catalogId =
+          rel?.id ||
+          catalogIdFromUrl(resolvedUrl) ||
+          ta.playParams?.catalogId ||
+          null;
         const url: string | null =
-          rel?.attributes?.url ||
-          (catalogId ? `${WEB_ORIGIN}/${STOREFRONT}/song/${catalogId}` : null);
+          resolvedUrl ||
+          (catalogId ? `${WEB_ORIGIN}/${sf}/song/${catalogId}` : null);
         return {
           id: track.id,
           title: ta.name || "Unknown",
           artist: ta.artistName || "",
           artwork: artworkUrl(ta),
           url,
-          catalogId: catalogId || null,
+          catalogId,
         };
       });
       return {
@@ -328,10 +403,7 @@ export async function getLibraryPlaylist(
 
 export async function getCatalogSong(id: string): Promise<SongDetail> {
   return withCache(`catalog-song:${id}`, CACHE_TTL_MS, async () => {
-    const data = await amp(
-      `/v1/catalog/${STOREFRONT}/songs/${encodeURIComponent(id)}`,
-      { params: { include: "albums" } },
-    );
+    const data = await catalogLookup("songs", id, { include: "albums" });
     const item: Raw | undefined = data.data?.[0];
     if (!item) throw new Error("Song not found");
     const a: Raw = item.attributes || {};
@@ -341,7 +413,7 @@ export async function getCatalogSong(id: string): Promise<SongDetail> {
       title: a.name || "Unknown",
       artist: a.artistName || "",
       album: a.albumName || albumRel?.attributes?.name || "",
-      albumId: albumRel?.id || null,
+      albumId: albumRel?.id || albumIdFromUrl(a.url),
       artwork: artworkUrl(a, 600),
       url: a.url || null,
       genre: (a.genreNames || [])[0] || "",
@@ -353,10 +425,10 @@ export async function getCatalogSong(id: string): Promise<SongDetail> {
 
 export async function getCatalogAlbum(id: string): Promise<AlbumDetail> {
   return withCache(`catalog-album:${id}`, CACHE_TTL_MS, async () => {
-    const data = await amp(
-      `/v1/catalog/${STOREFRONT}/albums/${encodeURIComponent(id)}`,
-      { params: { include: "tracks", "limit[tracks]": 100 } },
-    );
+    const data = await catalogLookup("albums", id, {
+      include: "tracks",
+      "limit[tracks]": 100,
+    });
     const item: Raw | undefined = data.data?.[0];
     if (!item) throw new Error("Album not found");
     const a: Raw = item.attributes || {};
