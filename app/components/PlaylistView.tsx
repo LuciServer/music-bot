@@ -7,7 +7,6 @@ import { Loader2Icon, Share2Icon, Trash2Icon } from "lucide-react";
 import AddTrackButton from "./AddTrackButton";
 import ConfirmDialog from "./ConfirmDialog";
 import DownloadButton from "./DownloadButton";
-import { usePlayer } from "./Player";
 import PlaylistSharing from "./PlaylistSharing";
 import SaveToDeviceButton from "./SaveToDeviceButton";
 import SearchForm from "./SearchForm";
@@ -37,7 +36,6 @@ export default function PlaylistView({
 }: PlaylistViewProps) {
   const router = useRouter();
   const toast = useToast();
-  const { select, track: selectedTrack } = usePlayer();
   const [playlist, setPlaylist] = useState<PlaylistDetail | null>(null);
   const [addResults, setAddResults] = useState<MediaItem[]>([]);
   const [canManage, setCanManage] = useState(false);
@@ -100,54 +98,77 @@ export default function PlaylistView({
 
   return (
     <>
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="mb-3 mr-auto mt-4 font-display text-[clamp(2.2rem,6vw,3.6rem)] leading-[0.98] font-extrabold tracking-[-0.03em] [font-variation-settings:'wdth'_78]">
-          {playlist ? playlist.title : "Playlist"}
-        </h1>
-        {playlist && canManage ? (
-          <div className="flex items-center gap-2">
-            {isAdmin ? (
+      <section className="relative overflow-hidden rounded-3xl border border-paper/10 bg-gradient-to-b from-blue-deep/80 via-ink/80 to-ink p-5 md:p-8">
+        <div className="flex flex-wrap items-end gap-6">
+          <div className="size-36 shrink-0 overflow-hidden rounded-2xl bg-gradient-to-br from-blue-deep to-ink shadow-2xl shadow-black/50 md:size-44">
+            {playlist?.artwork ? (
+              <img
+                src={playlist.artwork}
+                alt=""
+                className="size-full object-cover"
+              />
+            ) : null}
+          </div>
+          <div className="min-w-0 flex-1 md:min-w-[260px]">
+            <p className="mb-2 text-[0.7rem] font-semibold tracking-[0.2em] text-paper/60 uppercase">
+              Playlist
+            </p>
+            <h1 className="mb-2 font-display text-[clamp(2rem,5vw,3.4rem)] leading-[0.98] font-extrabold tracking-[-0.03em]">
+              {playlist ? playlist.title : "Playlist"}
+            </h1>
+            <p className="mb-3 max-w-[60ch] text-sm text-paper/70">
+              {playlist?.description || "Your Apple Music playlist."}
+            </p>
+            <div className="flex flex-wrap items-center gap-3 text-xs text-paper/60">
+              <Link
+                href="/playlists"
+                className="text-lemon hover:underline"
+              >
+                ← Playlists
+              </Link>
+              {playlist ? <span>{playlist.tracks.length} tracks</span> : null}
+            </div>
+          </div>
+          {playlist && canManage ? (
+            <div className="flex items-center gap-2 self-start">
+              {isAdmin ? (
+                <Button
+                  variant="outline"
+                  size="icon-sm"
+                  type="button"
+                  onClick={() => setShareOpen(true)}
+                  disabled={!canShare}
+                  title={canShare ? "Share playlist" : "No users to share with"}
+                  aria-label="Share playlist"
+                >
+                  <Share2Icon className="size-4" />
+                </Button>
+              ) : null}
               <Button
-                variant="outline"
+                variant="destructive"
                 size="icon-sm"
                 type="button"
-                onClick={() => setShareOpen(true)}
-                disabled={!canShare}
-                title={canShare ? "Share playlist" : "No users to share with"}
-                aria-label="Share playlist"
+                onClick={() => setConfirmOpen(true)}
+                disabled={deleting || loading}
+                title="Delete playlist"
+                aria-label="Delete playlist"
               >
-                <Share2Icon className="size-4" />
+                <Trash2Icon className="size-4" />
               </Button>
-            ) : null}
-            <Button
-              variant="destructive"
-              size="icon-sm"
-              type="button"
-              onClick={() => setConfirmOpen(true)}
-              disabled={deleting || loading}
-              title="Delete playlist"
-              aria-label="Delete playlist"
-            >
-              <Trash2Icon className="size-4" />
-            </Button>
-          </div>
-        ) : null}
-      </div>
-      <p className="mb-5 max-w-[50ch] text-paper/80">
-        <Link href="/playlists" className="text-lemon">
-          ← Playlists
-        </Link>
-        {playlist?.description ? ` — ${playlist.description}` : ""}
-      </p>
+            </div>
+          ) : null}
+        </div>
+      </section>
+
       {error ? (
-        <p className="mt-4 rounded-xl border border-red-400/40 bg-red-400/15 px-4 py-3.5 break-words">
+        <p className="mt-6 rounded-xl border border-red-400/30 bg-red-400/10 px-4 py-3.5 text-sm break-words">
           {error}
         </p>
       ) : null}
 
       {loading ? (
         <div
-          className="flex min-h-[30vh] flex-col items-center justify-center gap-3 py-6 text-[0.95rem] text-paper/75"
+          className="flex min-h-[30vh] flex-col items-center justify-center gap-3 py-6 text-[0.95rem] text-paper/70"
           role="status"
           aria-live="polite"
         >
@@ -157,8 +178,8 @@ export default function PlaylistView({
       ) : playlist ? (
         <>
           {canManage ? (
-            <>
-              <h2 className="mb-2.5 mt-7 font-display text-lg font-bold text-lemon">
+            <section className="mt-6 rounded-2xl border border-paper/10 bg-ink/60 p-4">
+              <h2 className="mb-3 font-display text-base font-bold">
                 Add songs
               </h2>
               <SearchForm
@@ -171,29 +192,31 @@ export default function PlaylistView({
                 busy={loading}
               />
               {addResults.length > 0 ? (
-                <ul className="mt-3 grid list-none gap-2.5 p-0">
+                <ul className="mt-3 grid list-none gap-1 p-0">
                   {addResults.map((s) => (
                     <li
                       key={s.id}
-                      className="flex items-center gap-3.5 rounded-2xl bg-ink px-3.5 py-2.5 shadow-[0_20px_50px_rgba(5,8,60,0.35)] transition hover:bg-[#121848]"
+                      className="flex items-center gap-3.5 rounded-xl px-2 py-2 transition hover:bg-paper/[0.05]"
                     >
-                      {s.artwork ? (
-                        <img
-                          src={s.artwork}
-                          alt=""
-                          loading="lazy"
-                          className="size-[52px] shrink-0 rounded-lg object-cover"
-                        />
-                      ) : null}
+                      <div className="size-11 shrink-0 overflow-hidden rounded-md bg-gradient-to-br from-blue-deep to-ink">
+                        {s.artwork ? (
+                          <img
+                            src={s.artwork}
+                            alt=""
+                            loading="lazy"
+                            className="size-full object-cover"
+                          />
+                        ) : null}
+                      </div>
                       <div className="grid min-w-0 flex-1">
-                        <strong className="truncate font-semibold">
+                        <strong className="truncate text-sm font-semibold">
                           {s.title}
                         </strong>
-                        <small className="text-[0.88rem] text-paper/65">
+                        <small className="truncate text-xs text-paper/55">
                           {s.artist}
                         </small>
                       </div>
-                      <div className="flex min-w-0 flex-wrap items-center gap-2">
+                      <div className="flex min-w-0 shrink-0 items-center gap-1.5">
                         <SaveToDeviceButton
                           title={s.title}
                           artist={s.artist}
@@ -209,71 +232,83 @@ export default function PlaylistView({
                   ))}
                 </ul>
               ) : null}
-            </>
+            </section>
           ) : null}
 
-          <h2 className="mb-2.5 mt-7 font-display text-lg font-bold text-lemon">
-            Tracks ({playlist.tracks.length})
-          </h2>
-          {playlist.tracks.length === 0 ? (
-            <p className="text-paper/65">Empty playlist.</p>
-          ) : (
-            <ul className="grid list-none gap-2.5 p-0">
-              {playlist.tracks.map((t) => (
-                <li
-                  key={t.id}
-                  onClick={() =>
-                    select({
-                      title: t.title,
-                      artist: t.artist,
-                      artwork: t.artwork,
-                      url: t.url,
-                    })
-                  }
-                  className={`flex cursor-pointer items-center gap-3.5 rounded-2xl bg-ink px-3.5 py-2.5 shadow-[0_20px_50px_rgba(5,8,60,0.35)] transition hover:bg-[#121848] ${
-                    selectedTrack?.title === t.title &&
-                    selectedTrack?.artist === t.artist
-                      ? "ring-1 ring-lemon"
-                      : ""
-                  }`}
-                >
-                  {t.artwork ? (
-                    <img
-                      src={t.artwork}
-                      alt=""
-                      loading="lazy"
-                      className="size-[52px] shrink-0 rounded-lg object-cover"
-                    />
-                  ) : null}
-                  <div className="grid min-w-0 flex-1">
-                    <strong className="truncate font-semibold">{t.title}</strong>
-                    <small className="text-[0.88rem] text-paper/65">
-                      {t.artist}
-                    </small>
-                  </div>
-                  <div className="flex min-w-0 flex-wrap items-center gap-2">
-                    <SaveToDeviceButton title={t.title} artist={t.artist} />
-                    <DownloadButton
-                      url={t.url}
-                      title={t.title}
-                      artist={t.artist}
-                      kind="song"
-                    />
-                  </div>
-                </li>
-              ))}
-            </ul>
-          )}
+          <section className="mt-8">
+            <div className="mb-4 flex items-baseline justify-between gap-4">
+              <h2 className="font-display text-2xl font-extrabold tracking-tight">
+                Tracks
+              </h2>
+              <span className="text-xs text-paper/50">
+                {playlist.tracks.length} songs
+              </span>
+            </div>
+            {playlist.tracks.length === 0 ? (
+              <p className="text-paper/60">Empty playlist.</p>
+            ) : (
+              <div className="overflow-hidden rounded-2xl border border-paper/10 bg-ink/60">
+                <div className="hidden grid-cols-[32px_44px_minmax(0,1fr)_auto] items-center gap-4 border-b border-paper/10 px-4 py-2 text-[0.65rem] font-semibold tracking-[0.16em] text-paper/40 uppercase sm:grid">
+                  <span className="text-right">#</span>
+                  <span />
+                  <span>Title</span>
+                  <span className="pr-2 text-right">Actions</span>
+                </div>
+                <ul className="divide-y divide-paper/[0.06]">
+                  {playlist.tracks.map((t, index) => (
+                    <li
+                      key={t.id}
+                      className="group grid grid-cols-[28px_44px_minmax(0,1fr)_auto] items-center gap-4 px-4 py-2.5 transition hover:bg-paper/[0.05]"
+                    >
+                      <span className="text-right text-sm tabular-nums text-paper/40 transition group-hover:text-lemon">
+                        {index + 1}
+                      </span>
+                      <div className="size-11 shrink-0 overflow-hidden rounded-md bg-gradient-to-br from-blue-deep to-ink">
+                        {t.artwork ? (
+                          <img
+                            src={t.artwork}
+                            alt=""
+                            loading="lazy"
+                            className="size-full object-cover"
+                          />
+                        ) : null}
+                      </div>
+                      <div className="grid min-w-0">
+                        <strong className="truncate text-sm font-semibold">
+                          {t.title}
+                        </strong>
+                        <small className="truncate text-xs text-paper/55">
+                          {t.artist}
+                        </small>
+                      </div>
+                      <div className="flex shrink-0 items-center gap-1.5 opacity-75 transition group-hover:opacity-100">
+                        <SaveToDeviceButton
+                          title={t.title}
+                          artist={t.artist}
+                        />
+                        <DownloadButton
+                          url={t.url}
+                          title={t.title}
+                          artist={t.artist}
+                          kind="song"
+                        />
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+          </section>
         </>
       ) : null}
 
       <Dialog open={shareOpen} onOpenChange={setShareOpen}>
-        <DialogContent className="gap-4 rounded-2xl border-paper/15 bg-ink p-5 text-paper shadow-[0_30px_70px_rgba(5,8,60,0.6)]">
+        <DialogContent className="gap-4 rounded-2xl border-paper/10 bg-ink p-5 text-paper shadow-[0_30px_70px_rgba(0,0,0,0.6)]">
           <DialogHeader>
             <DialogTitle className="font-display text-lg font-bold">
               Share playlist
             </DialogTitle>
-            <DialogDescription className="text-paper/80">
+            <DialogDescription className="text-paper/70">
               Grant or revoke access for users.
             </DialogDescription>
           </DialogHeader>

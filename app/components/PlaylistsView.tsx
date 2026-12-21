@@ -9,34 +9,33 @@ export default function PlaylistsView({
   playlists: LibraryPlaylist[];
 }) {
   if (playlists.length === 0) {
-    return <p className="text-paper/65">No playlists.</p>;
+    return <p className="text-paper/60">No playlists.</p>;
   }
 
   return (
-    <ul className="grid list-none grid-cols-[repeat(auto-fill,minmax(150px,1fr))] gap-3 p-0">
+    <ul className="grid list-none grid-cols-[repeat(auto-fill,minmax(160px,1fr))] gap-4 p-0">
       {playlists.map((p) => (
         <li key={p.id}>
           <Link
             href={`/playlists/${encodeURIComponent(p.id)}`}
-            className="grid gap-1.5 rounded-2xl bg-ink p-2.5 text-paper no-underline shadow-[0_20px_50px_rgba(5,8,60,0.35)] transition hover:-translate-y-0.5 hover:bg-[#121848]"
+            className="group block rounded-2xl bg-ink/50 p-3 text-paper no-underline transition hover:bg-ink"
           >
-            {p.artwork ? (
-              <img
-                src={p.artwork}
-                alt=""
-                loading="lazy"
-                className="block aspect-square w-full rounded-[10px] bg-blue-deep object-cover"
-              />
-            ) : (
-              <div
-                aria-hidden="true"
-                className="block aspect-square w-full rounded-[10px] bg-blue-deep"
-              />
-            )}
-            <strong className="truncate text-[0.92rem] font-semibold">
+            <div className="relative mb-3 overflow-hidden rounded-xl bg-gradient-to-br from-blue-deep to-ink shadow-lg shadow-black/40">
+              {p.artwork ? (
+                <img
+                  src={p.artwork}
+                  alt=""
+                  loading="lazy"
+                  className="block aspect-square w-full object-cover transition duration-300 group-hover:scale-[1.04]"
+                />
+              ) : (
+                <div className="aspect-square w-full" aria-hidden="true" />
+              )}
+            </div>
+            <strong className="block truncate text-sm font-semibold">
               {p.title}
             </strong>
-            <small className="truncate text-xs text-paper/65">
+            <small className="block truncate text-xs text-paper/55">
               {p.trackCount != null ? `${p.trackCount} tracks` : "Playlist"}
             </small>
           </Link>

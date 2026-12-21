@@ -3,33 +3,33 @@
 
 :root {
   --radius: 0.75rem;
-  --background: #0b1030;
-  --foreground: #fbfbf6;
-  --card: #0b1030;
-  --card-foreground: #fbfbf6;
-  --popover: #0b1030;
-  --popover-foreground: #fbfbf6;
-  --primary: #f4ff5c;
-  --primary-foreground: #0b1030;
-  --secondary: #1a27c9;
-  --secondary-foreground: #fbfbf6;
-  --muted: rgba(251, 251, 246, 0.08);
-  --muted-foreground: rgba(251, 251, 246, 0.65);
-  --accent: #1a27c9;
-  --accent-foreground: #fbfbf6;
-  --destructive: #ff6b6b;
-  --destructive-foreground: #0b1030;
-  --border: rgba(251, 251, 246, 0.2);
-  --input: rgba(251, 251, 246, 0.2);
-  --ring: #f4ff5c;
+  --background: #141419;
+  --foreground: #f5f5f7;
+  --card: #191921;
+  --card-foreground: #f5f5f7;
+  --popover: #1b1b24;
+  --popover-foreground: #f5f5f7;
+  --primary: #fa2d48;
+  --primary-foreground: #ffffff;
+  --secondary: #262631;
+  --secondary-foreground: #f5f5f7;
+  --muted: rgba(255, 255, 255, 0.06);
+  --muted-foreground: #a5a5b0;
+  --accent: #262632;
+  --accent-foreground: #ffffff;
+  --destructive: #e5484d;
+  --destructive-foreground: #ffffff;
+  --border: rgba(255, 255, 255, 0.08);
+  --input: rgba(255, 255, 255, 0.1);
+  --ring: #fa2d48;
 }
 
 @theme inline {
-  --color-blue: #2a3cff;
-  --color-blue-deep: #1a27c9;
-  --color-lemon: #f4ff5c;
-  --color-paper: #fbfbf6;
-  --color-ink: #0b1030;
+  --color-blue: #09090d;
+  --color-blue-deep: #24242f;
+  --color-lemon: #fa2d48;
+  --color-paper: #f5f5f7;
+  --color-ink: #15151c;
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-card: var(--card);
@@ -64,6 +64,9 @@
 }
 
 @layer base {
+  html {
+    scroll-behavior: smooth;
+  }
   body {
     @apply m-0 bg-blue font-body leading-normal text-paper antialiased;
   }
@@ -80,9 +83,34 @@
   [role="menuitem"] {
     cursor: pointer;
   }
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: rgba(255, 255, 255, 0.18) transparent;
+  }
+  ::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+  }
+  ::-webkit-scrollbar-track {
+    background: transparent;
+  }
+  ::-webkit-scrollbar-thumb {
+    background: rgba(255, 255, 255, 0.16);
+    border-radius: 999px;
+    border: 2px solid transparent;
+    background-clip: padding-box;
+  }
+  ::-webkit-scrollbar-thumb:hover {
+    background: rgba(255, 255, 255, 0.28);
+    border: 2px solid transparent;
+    background-clip: padding-box;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
   .animate-page-in {
     animation: none;
   }

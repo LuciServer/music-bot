@@ -3,60 +3,39 @@
 import { useEffect, useState } from "react";
 import { Loader2Icon } from "lucide-react";
 import DownloadButton from "./DownloadButton";
-import { usePlayer } from "./Player";
 import SaveToDeviceButton from "./SaveToDeviceButton";
 import SearchForm from "./SearchForm";
+import VinylRecord from "./VinylRecord";
 import type { MediaItem, SearchResults } from "../../lib/types";
 
 function MediaList({ items, kind }: { items: MediaItem[]; kind: string }) {
-  const { select, track } = usePlayer();
   if (!items.length) return null;
   return (
-    <ul className="grid list-none grid-cols-[repeat(auto-fill,minmax(150px,1fr))] gap-3 p-0">
-      {items.map((item) => {
-        const selectable = kind === "song";
-        const selected =
-          selectable &&
-          track?.title === item.title &&
-          track?.artist === item.artist;
-        return (
+    <ul className="grid list-none grid-cols-[repeat(auto-fill,minmax(160px,1fr))] gap-4 p-0">
+      {items.map((item) => (
         <li
           key={`${kind}-${item.id}`}
-          onClick={
-            selectable
-              ? () =>
-                  select({
-                    title: item.title,
-                    artist: item.artist,
-                    artwork: item.artwork,
-                    url: item.url,
-                  })
-              : undefined
-          }
-          className={`grid gap-1.5 rounded-2xl bg-ink p-2.5 shadow-[0_20px_50px_rgba(5,8,60,0.35)] transition hover:-translate-y-0.5 hover:bg-[#121848] ${
-            selectable ? "cursor-pointer" : ""
-          } ${selected ? "ring-1 ring-lemon" : ""}`}
+          className="group rounded-2xl bg-ink/50 p-3 transition hover:bg-ink"
         >
-          {item.artwork ? (
-            <img
-              src={item.artwork}
-              alt=""
-              loading="lazy"
-              className="block aspect-square w-full rounded-[10px] bg-blue-deep object-cover"
-            />
-          ) : (
-            <div
-              aria-hidden="true"
-              className="block aspect-square w-full rounded-[10px] bg-blue-deep"
-            />
-          )}
-          <strong className="truncate text-[0.92rem] font-semibold">
+          <div className="relative mb-3 overflow-hidden rounded-xl bg-gradient-to-br from-blue-deep to-ink shadow-lg shadow-black/40">
+            {item.artwork ? (
+              <img
+                src={item.artwork}
+                alt=""
+                loading="lazy"
+                className="block aspect-square w-full object-cover transition duration-300 group-hover:scale-[1.04]"
+              />
+            ) : (
+              <div className="aspect-square w-full" aria-hidden="true" />
+            )}
+          </div>
+          <strong className="block truncate text-sm font-semibold">
             {item.title}
           </strong>
-          <small className="truncate text-xs text-paper/65">
+          <small className="block truncate text-xs text-paper/55">
             {[item.artist, item.album].filter(Boolean).join(" · ")}
           </small>
-          <div className="mt-1 flex min-w-0 flex-wrap items-center gap-2">
+          <div className="mt-3 flex min-w-0 flex-wrap items-center gap-2">
             {kind === "song" ? (
               <SaveToDeviceButton title={item.title} artist={item.artist} />
             ) : null}
@@ -68,29 +47,35 @@ function MediaList({ items, kind }: { items: MediaItem[]; kind: string }) {
             />
           </div>
         </li>
-        );
-      })}
+      ))}
     </ul>
   );
 }
 
 function Section({
   title,
+  subtitle,
   items,
   kind,
 }: {
   title: string;
+  subtitle?: string;
   items: MediaItem[];
   kind: string;
 }) {
   if (!items.length) return null;
   return (
-    <>
-      <h2 className="mb-2.5 mt-7 font-display text-lg font-bold text-lemon">
-        {title}
-      </h2>
+    <section className="mt-10">
+      <div className="mb-4 flex items-baseline justify-between gap-4">
+        <h2 className="font-display text-2xl font-extrabold tracking-tight text-paper">
+          {title}
+        </h2>
+        {subtitle ? (
+          <span className="text-xs text-paper/50">{subtitle}</span>
+        ) : null}
+      </div>
       <MediaList items={items} kind={kind} />
-    </>
+    </section>
   );
 }
 
@@ -147,26 +132,39 @@ export default function SearchPage({ q }: { q: string }) {
 
   return (
     <>
-      <h1 className="mb-3 mt-4 font-display text-[clamp(2.2rem,6vw,3.6rem)] leading-[0.98] font-extrabold tracking-[-0.03em] [font-variation-settings:'wdth'_78]">
-        Apple Music <span className="text-lemon">downloader</span>
-      </h1>
-      <SearchForm
-        action="/"
-        param="q"
-        defaultValue={q}
-        placeholder="Search songs and albums"
-        label="Search Apple Music"
-        autoFocus
-        busy={loading}
-      />
+      <section className="relative overflow-hidden rounded-3xl border border-paper/10 bg-gradient-to-br from-[#fa2d48]/75 via-[#7c3aed]/35 to-ink p-6 md:p-10">
+        <div className="relative z-10 max-w-[620px]">
+          <p className="mb-2 text-[0.7rem] font-semibold tracking-[0.2em] text-paper/75 uppercase">
+            Apple Music → your library
+          </p>
+          <h1 className="mb-3 font-display text-[clamp(2.2rem,6vw,3.8rem)] leading-[0.95] font-extrabold tracking-[-0.03em]">
+            Find it. <span className="text-paper/90">Download it.</span>
+          </h1>
+          <p className="mb-5 max-w-[46ch] text-sm text-paper/80">
+            Search songs and albums, then send them to your server or straight
+            to your device.
+          </p>
+          <SearchForm
+            action="/"
+            param="q"
+            defaultValue={q}
+            placeholder="Search songs and albums"
+            label="Search Apple Music"
+            autoFocus
+            busy={loading}
+          />
+        </div>
+        <VinylRecord className="pointer-events-none absolute -right-14 -bottom-20 hidden w-[300px] opacity-90 md:block lg:-right-6 lg:w-[340px]" />
+      </section>
+
       {error ? (
-        <p className="mt-4 rounded-xl border border-red-400/40 bg-red-400/15 px-4 py-3.5 break-words">
+        <p className="mt-6 rounded-xl border border-red-400/30 bg-red-400/10 px-4 py-3.5 text-sm break-words">
           {error}
         </p>
       ) : null}
       {loading ? (
         <div
-          className="flex min-h-[30vh] flex-col items-center justify-center gap-3 py-6 text-[0.95rem] text-paper/75"
+          className="flex min-h-[30vh] flex-col items-center justify-center gap-3 py-6 text-[0.95rem] text-paper/70"
           role="status"
           aria-live="polite"
         >
@@ -175,7 +173,7 @@ export default function SearchPage({ q }: { q: string }) {
         </div>
       ) : results ? (
         emptySearch ? (
-          <p className="text-paper/65">No results.</p>
+          <p className="mt-8 text-paper/60">No results for “{q}”.</p>
         ) : (
           <>
             <Section title="Songs" items={results.songs} kind="song" />
@@ -184,11 +182,23 @@ export default function SearchPage({ q }: { q: string }) {
         )
       ) : hasContent ? (
         <>
-          <Section title="Recommended" items={recommended} kind="song" />
-          <Section title="Albums" items={albums} kind="album" />
+          <Section
+            title="Recommended"
+            subtitle="Saved songs"
+            items={recommended}
+            kind="song"
+          />
+          <Section
+            title="Albums"
+            subtitle="From your library"
+            items={albums}
+            kind="album"
+          />
         </>
       ) : (
-        <p className="text-paper/65">Search for songs or albums.</p>
+        <p className="mt-8 text-paper/60">
+          Search for songs or albums to get started.
+        </p>
       )}
     </>
   );

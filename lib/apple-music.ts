@@ -314,6 +314,7 @@ export async function getLibraryPlaylist(
         id: item.id,
         title: a.name || "Playlist",
         description,
+        artwork: artworkUrl(a),
         tracks,
       };
     },

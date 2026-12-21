@@ -206,7 +206,7 @@ export default function AdminUsersPage() {
           {users.map((u) => (
             <li
               key={u.id}
-              className="flex items-center gap-3.5 rounded-2xl bg-ink px-3.5 py-2.5 shadow-[0_20px_50px_rgba(5,8,60,0.35)] transition hover:bg-[#121848]"
+              className="flex items-center gap-3.5 rounded-2xl bg-ink px-3.5 py-2.5 shadow-[0_20px_50px_rgba(5,8,60,0.35)] transition hover:bg-paper/[0.05]"
             >
               <div className="grid min-w-0 flex-1">
                 <strong className="truncate font-semibold">{u.username}</strong>

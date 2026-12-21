@@ -37,6 +37,7 @@ export interface PlaylistDetail {
   id: string;
   title: string;
   description: string;
+  artwork: string;
   tracks: PlaylistTrack[];
 }
 

@@ -1,14 +1,12 @@
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
 import Nav from "./components/Nav";
-import { PlayerProvider } from "./components/Player";
-import PlayerBar from "./components/PlayerBar";
 import Shell from "./components/Shell";
 import ToastProvider from "./components/Toast";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "Apple Music web",
+  title: "MusicBot",
 };
 
 export default function RootLayout({ children }: { children: ReactNode }) {
@@ -24,15 +22,12 @@ export default function RootLayout({ children }: { children: ReactNode }) {
       </head>
       <body>
         <ToastProvider>
-          <PlayerProvider>
-            <div className="flex min-h-screen">
-              <Nav />
-              <div className="flex min-w-0 flex-1 flex-col">
-                <Shell>{children}</Shell>
-              </div>
+          <div className="flex min-h-screen">
+            <Nav />
+            <div className="flex min-w-0 flex-1 flex-col">
+              <Shell>{children}</Shell>
             </div>
-            <PlayerBar />
-          </PlayerProvider>
+          </div>
         </ToastProvider>
       </body>
     </html>
