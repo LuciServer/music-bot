@@ -141,21 +141,19 @@ export default function Nav() {
               <span className='truncate'>{siteConfig.name}</span>
             ) : null}
           </Link>
-          <Button
-            variant='ghost'
-            size='icon-sm'
-            type='button'
-            onClick={toggleSidebar}
-            aria-label={collapsed ? 'Open sidebar' : 'Close sidebar'}
-            title={collapsed ? 'Open sidebar' : 'Close sidebar'}
-            className='shrink-0 text-paper/60 hover:bg-paper/10 hover:text-paper'
-          >
-            {collapsed ? (
-              <ChevronRightIcon className='size-4' />
-            ) : (
+          {!collapsed ? (
+            <Button
+              variant='ghost'
+              size='icon-sm'
+              type='button'
+              onClick={toggleSidebar}
+              aria-label='Close sidebar'
+              title='Close sidebar'
+              className='shrink-0 text-paper/60 hover:bg-paper/10 hover:text-paper'
+            >
               <ChevronLeftIcon className='size-4' />
-            )}
-          </Button>
+            </Button>
+          ) : null}
         </div>
         <nav
           className={`flex w-full flex-1 flex-col gap-1 ${
@@ -163,6 +161,17 @@ export default function Nav() {
           }`}
           aria-label='Main'
         >
+          {collapsed ? (
+            <button
+              type='button'
+              onClick={toggleSidebar}
+              aria-label='Expand sidebar'
+              title='Expand sidebar'
+              className='flex size-10 items-center justify-center rounded-xl text-paper/70 transition-colors hover:bg-paper/10 hover:text-paper'
+            >
+              <ChevronRightIcon className='size-4 shrink-0' />
+            </button>
+          ) : null}
           {items.map(item => {
             const Icon = item.icon;
             const isActive = item.active(pathname);
