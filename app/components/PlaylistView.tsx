@@ -149,7 +149,7 @@ export default function PlaylistView({ id, add, isAdmin }: PlaylistViewProps) {
                       {t.artist}
                     </small>
                   </div>
-                  <div className="flex items-center gap-2">
+                  <div className="flex min-w-0 flex-wrap items-center gap-2">
                     <SaveToDeviceButton title={t.title} artist={t.artist} />
                     <DownloadButton
                       url={t.url}
@@ -200,7 +200,7 @@ export default function PlaylistView({ id, add, isAdmin }: PlaylistViewProps) {
                       {s.artist}
                     </small>
                   </div>
-                  <div className="flex items-center gap-2">
+                  <div className="flex min-w-0 flex-wrap items-center gap-2">
                     <SaveToDeviceButton title={s.title} artist={s.artist} />
                     <AddTrackButton
                       playlistId={id}

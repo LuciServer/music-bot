@@ -35,7 +35,7 @@ function MediaList({ items, kind }: { items: MediaItem[]; kind: string }) {
           <small className="truncate text-xs text-paper/65">
             {[item.artist, item.album].filter(Boolean).join(" · ")}
           </small>
-          <div className="mt-1 flex items-center gap-2">
+          <div className="mt-1 flex min-w-0 flex-wrap items-center gap-2">
             {kind === "song" ? (
               <SaveToDeviceButton title={item.title} artist={item.artist} />
             ) : null}

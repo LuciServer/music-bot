@@ -82,19 +82,28 @@ export default function DownloadButton({
 
   const running = starting || Boolean(job && !job.done);
 
+  const label = starting
+    ? "Starting"
+    : job && !job.done
+      ? `${job.state} ${job.progress}%`
+      : "Download";
+
   return (
-    <div className="flex items-center">
-      <Button type="button" size="sm" onClick={start} disabled={running}>
+    <div className="flex min-w-0 max-w-full items-center">
+      <Button
+        type="button"
+        size="sm"
+        onClick={start}
+        disabled={running}
+        title={label}
+        className="min-w-0 max-w-full"
+      >
         {running ? (
-          <Loader2Icon className="size-4 animate-spin" />
+          <Loader2Icon className="size-4 shrink-0 animate-spin" />
         ) : (
-          <DownloadIcon className="size-4" />
+          <DownloadIcon className="size-4 shrink-0" />
         )}
-        {starting
-          ? "Starting"
-          : job && !job.done
-            ? `${job.state} ${job.progress}%`
-            : "Download"}
+        <span className="truncate">{label}</span>
       </Button>
     </div>
   );
