@@ -243,6 +243,7 @@ function toSong(item: Raw): MediaItem {
   return {
     id: item.id,
     catalogId: item.id,
+    albumId: albumIdFromUrl(a.url),
     title: a.name || "Unknown",
     artist: a.artistName || "",
     album: a.albumName || "",
@@ -304,6 +305,7 @@ function libraryItem(
   return {
     id: item.id,
     catalogId,
+    albumId: kind === "song" ? albumIdFromUrl(url) || albumIdFromUrl(a.url) : null,
     title: a.name || "Unknown",
     artist: a.artistName || a.curatorName || "",
     artwork: artworkUrl(a),
@@ -388,6 +390,7 @@ export async function getLibraryPlaylist(
           artwork: artworkUrl(ta),
           url,
           catalogId,
+          albumId: albumIdFromUrl(resolvedUrl),
           durationMs: Number(ta.durationInMillis || cat.durationInMillis || 0),
           trackNumber: Number(ta.trackNumber || cat.trackNumber || 0),
           discNumber: Number(ta.discNumber || cat.discNumber || 1),

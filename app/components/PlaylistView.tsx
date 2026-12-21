@@ -215,7 +215,11 @@ export default function PlaylistView({
                       className="flex items-center gap-3.5 rounded-xl px-2 py-2 transition hover:bg-paper/[0.05]"
                     >
                       <Link
-                        href={`/songs/${encodeURIComponent(s.id)}`}
+                        href={
+                          s.albumId
+                            ? `/albums/${encodeURIComponent(s.albumId)}?track=${encodeURIComponent(s.id)}&from=${encodeURIComponent(id)}`
+                            : `/songs/${encodeURIComponent(s.id)}?from=${encodeURIComponent(id)}`
+                        }
                         className="flex min-w-0 flex-1 items-center gap-3.5 hover:underline"
                       >
                         <div className="size-11 shrink-0 overflow-hidden rounded-md bg-gradient-to-br from-blue-deep to-ink">
@@ -346,7 +350,11 @@ export default function PlaylistView({
                             <TableCell className="px-2 py-2.5">
                               {t.catalogId ? (
                                 <Link
-                                  href={`/songs/${encodeURIComponent(t.catalogId)}`}
+                                  href={
+                                    t.albumId
+                                      ? `/albums/${encodeURIComponent(t.albumId)}?track=${encodeURIComponent(t.catalogId)}&from=${encodeURIComponent(id)}`
+                                      : `/songs/${encodeURIComponent(t.catalogId)}?from=${encodeURIComponent(id)}`
+                                  }
                                   className="flex min-w-0 items-center gap-3.5 hover:underline"
                                 >
                                   {titleContent}

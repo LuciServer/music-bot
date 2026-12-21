@@ -14,8 +14,10 @@ import {
 import {
   getArtistAlbums,
   getCatalogAlbum,
+  getLibraryPlaylist,
 } from "../../../lib/apple-music";
 import { requirePageUser } from "../../../lib/auth";
+import { canAccessPlaylist } from "../../../lib/ownership";
 import type { AlbumDetail, MediaItem } from "../../../lib/types";
 
 export const dynamic = "force-dynamic";
@@ -36,11 +38,19 @@ function formatTotal(ms: number): string {
 
 export default async function Page({
   params,
+  searchParams,
 }: {
   params: Promise<{ id: string }>;
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
-  await requirePageUser();
+  const user = await requirePageUser();
   const { id } = await params;
+  const query = await searchParams;
+  const rawTrack = query.track;
+  const trackId = Array.isArray(rawTrack) ? rawTrack[0] : rawTrack;
+  const rawFrom = query.from;
+  const from = Array.isArray(rawFrom) ? rawFrom[0] : rawFrom;
+
   let album: AlbumDetail | null = null;
   let error = "";
   try {
@@ -67,6 +77,11 @@ export default async function Page({
   if (album.artistId) {
     moreAlbums = await getArtistAlbums(album.artistId, 12).catch(() => []);
   }
+  let fromPlaylistTitle: string | null = null;
+  if (from && (await canAccessPlaylist(user, from))) {
+    const list = await getLibraryPlaylist(from).catch(() => null);
+    fromPlaylistTitle = list?.title || null;
+  }
 
   const year = album.releaseDate ? album.releaseDate.slice(0, 4) : "";
   const kindLabel = album.isSingle
@@ -75,6 +90,7 @@ export default async function Page({
       ? "EP"
       : "Album";
   const multiDisc = album.tracks.some((track) => track.discNumber > 1);
+  const fromQuery = from ? `&from=${encodeURIComponent(from)}` : "";
   const details: [string, string][] = [
     album.recordLabel ? ["Label", album.recordLabel] : null,
     album.copyright ? ["Copyright", album.copyright] : null,
@@ -94,9 +110,37 @@ export default async function Page({
         }}
       />
       <div className="relative">
-        <Link href="/" className="text-sm text-lemon hover:underline">
-          ← Home
-        </Link>
+        <nav
+          aria-label="Breadcrumb"
+          className="flex flex-wrap items-center gap-2 text-sm text-paper/45"
+        >
+          <Link href="/" className="hover:text-paper">
+            Home
+          </Link>
+          <span>/</span>
+          {fromPlaylistTitle && from ? (
+            <>
+              <Link href="/playlists" className="hover:text-paper">
+                Playlists
+              </Link>
+              <span>/</span>
+              <Link
+                href={`/playlists/${encodeURIComponent(from)}`}
+                className="text-lemon hover:underline"
+              >
+                {fromPlaylistTitle}
+              </Link>
+              <span>/</span>
+              <span className="max-w-[240px] truncate text-paper/70">
+                {album.title}
+              </span>
+            </>
+          ) : (
+            <span className="max-w-[280px] truncate text-paper/70">
+              {album.title}
+            </span>
+          )}
+        </nav>
 
         <section className="mt-4 flex flex-wrap items-end gap-6 md:gap-8">
           <div className="size-48 shrink-0 overflow-hidden rounded-2xl bg-gradient-to-br from-blue-deep to-ink shadow-2xl shadow-black/60 sm:size-56 md:size-64">
@@ -138,7 +182,12 @@ export default async function Page({
             </h1>
             <p className="mb-2 text-lg text-paper/80">{album.artist}</p>
             <p className="mb-5 text-sm text-paper/55">
-              {[year, album.genre, `${album.trackCount} tracks`, formatTotal(album.totalDurationMs)]
+              {[
+                year,
+                album.genre,
+                `${album.trackCount} tracks`,
+                formatTotal(album.totalDurationMs),
+              ]
                 .filter(Boolean)
                 .join(" · ")}
             </p>
@@ -191,82 +240,101 @@ export default async function Page({
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {album.tracks.map((t, index) => (
-                    <Fragment key={t.id}>
-                      {multiDisc &&
-                      (index === 0 ||
-                        album.tracks[index - 1].discNumber !== t.discNumber) ? (
+                  {album.tracks.map((t, index) => {
+                    const current = Boolean(trackId && t.id === trackId);
+                    return (
+                      <Fragment key={t.id}>
+                        {multiDisc &&
+                        (index === 0 ||
+                          album.tracks[index - 1].discNumber !==
+                            t.discNumber) ? (
+                          <TableRow className="border-paper/[0.06] hover:bg-transparent">
+                            <TableCell
+                              colSpan={4}
+                              className="px-4 py-2 text-[0.65rem] font-semibold tracking-[0.16em] text-paper/40 uppercase"
+                            >
+                              Disc {t.discNumber}
+                            </TableCell>
+                          </TableRow>
+                        ) : null}
                         <TableRow
-                          key={`disc-${t.discNumber}`}
-                          className="border-paper/[0.06] hover:bg-transparent"
+                          aria-current={current ? "true" : undefined}
+                          className={`group border-paper/[0.06] ${
+                            current
+                              ? "bg-lemon/10 ring-1 ring-inset ring-lemon/30 hover:bg-lemon/15"
+                              : "hover:bg-paper/[0.05]"
+                          }`}
                         >
                           <TableCell
-                            colSpan={4}
-                            className="px-4 py-2 text-[0.65rem] font-semibold tracking-[0.16em] text-paper/40 uppercase"
+                            className={`w-12 px-4 py-2.5 text-right text-sm tabular-nums transition ${
+                              current
+                                ? "text-lemon"
+                                : "text-paper/40 group-hover:text-lemon"
+                            }`}
                           >
-                            Disc {t.discNumber}
+                            {t.trackNumber || index + 1}
+                          </TableCell>
+                          <TableCell className="px-2 py-2.5">
+                            <Link
+                              href={`/albums/${encodeURIComponent(album.id)}?track=${encodeURIComponent(t.id)}${fromQuery}`}
+                              className="flex min-w-0 items-center gap-3.5 hover:underline"
+                            >
+                              <div className="size-11 shrink-0 overflow-hidden rounded-md bg-gradient-to-br from-blue-deep to-ink">
+                                {t.artwork ? (
+                                  <img
+                                    src={t.artwork}
+                                    alt=""
+                                    loading="lazy"
+                                    className="size-full object-cover"
+                                  />
+                                ) : null}
+                              </div>
+                              <div className="grid min-w-0">
+                                <span className="flex min-w-0 items-center gap-2">
+                                  <strong className="truncate text-sm font-semibold">
+                                    {t.title}
+                                  </strong>
+                                  {t.explicit ? (
+                                    <span className="shrink-0 rounded bg-lemon/15 px-1 text-[0.6rem] font-bold text-lemon">
+                                      E
+                                    </span>
+                                  ) : null}
+                                  {current ? (
+                                    <span className="shrink-0 rounded-full bg-lemon/20 px-2 py-0.5 text-[0.55rem] font-semibold tracking-wider text-lemon uppercase">
+                                      Viewing
+                                    </span>
+                                  ) : null}
+                                </span>
+                                <small className="truncate text-xs text-paper/55">
+                                  {t.artist}
+                                  {t.composer && t.composer !== t.artist
+                                    ? ` · ${t.composer}`
+                                    : ""}
+                                </small>
+                              </div>
+                            </Link>
+                          </TableCell>
+                          <TableCell className="w-16 px-2 py-2.5 text-right text-xs tabular-nums text-paper/45">
+                            {formatDuration(t.durationMs)}
+                          </TableCell>
+                          <TableCell className="w-28 px-4 py-2.5 text-right">
+                            <div className="flex items-center justify-end gap-1.5 opacity-75 transition group-hover:opacity-100">
+                              <SaveToDeviceButton
+                                title={t.title}
+                                artist={t.artist}
+                              />
+                              <DownloadButton
+                                url={t.url}
+                                title={t.title}
+                                artist={t.artist}
+                                kind="song"
+                              />
+                            </div>
                           </TableCell>
                         </TableRow>
-                      ) : null}
-                      <TableRow className="group border-paper/[0.06] hover:bg-paper/[0.05]">
-                        <TableCell className="w-12 px-4 py-2.5 text-right text-sm tabular-nums text-paper/40 transition group-hover:text-lemon">
-                          {t.trackNumber || index + 1}
-                        </TableCell>
-                        <TableCell className="px-2 py-2.5">
-                          <Link
-                            href={`/songs/${encodeURIComponent(t.id)}`}
-                            className="flex min-w-0 items-center gap-3.5 hover:underline"
-                          >
-                            <div className="size-11 shrink-0 overflow-hidden rounded-md bg-gradient-to-br from-blue-deep to-ink">
-                              {t.artwork ? (
-                                <img
-                                  src={t.artwork}
-                                  alt=""
-                                  loading="lazy"
-                                  className="size-full object-cover"
-                                />
-                              ) : null}
-                            </div>
-                            <div className="grid min-w-0">
-                              <span className="flex min-w-0 items-center gap-2">
-                                <strong className="truncate text-sm font-semibold">
-                                  {t.title}
-                                </strong>
-                                {t.explicit ? (
-                                  <span className="shrink-0 rounded bg-lemon/15 px-1 text-[0.6rem] font-bold text-lemon">
-                                    E
-                                  </span>
-                                ) : null}
-                              </span>
-                              <small className="truncate text-xs text-paper/55">
-                                {t.artist}
-                                {t.composer && t.composer !== t.artist
-                                  ? ` · ${t.composer}`
-                                  : ""}
-                              </small>
-                            </div>
-                          </Link>
-                        </TableCell>
-                        <TableCell className="w-16 px-2 py-2.5 text-right text-xs tabular-nums text-paper/45">
-                          {formatDuration(t.durationMs)}
-                        </TableCell>
-                        <TableCell className="w-28 px-4 py-2.5 text-right">
-                          <div className="flex items-center justify-end gap-1.5 opacity-75 transition group-hover:opacity-100">
-                            <SaveToDeviceButton
-                              title={t.title}
-                              artist={t.artist}
-                            />
-                            <DownloadButton
-                              url={t.url}
-                              title={t.title}
-                              artist={t.artist}
-                              kind="song"
-                            />
-                          </div>
-                        </TableCell>
-                      </TableRow>
-                    </Fragment>
-                  ))}
+                      </Fragment>
+                    );
+                  })}
                 </TableBody>
               </Table>
             </div>

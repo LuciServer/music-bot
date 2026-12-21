@@ -1,6 +1,7 @@
 export interface MediaItem {
   id: string;
   catalogId?: string | null;
+  albumId?: string | null;
   title: string;
   artist: string;
   album?: string;
@@ -33,6 +34,7 @@ export interface PlaylistTrack {
   artwork: string;
   url: string | null;
   catalogId?: string | null;
+  albumId?: string | null;
   durationMs?: number;
   trackNumber?: number;
   discNumber?: number;

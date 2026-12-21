@@ -6,8 +6,10 @@ import {
   getArtistAlbums,
   getCatalogAlbum,
   getCatalogSong,
+  getLibraryPlaylist,
 } from "../../../lib/apple-music";
 import { requirePageUser } from "../../../lib/auth";
+import { canAccessPlaylist } from "../../../lib/ownership";
 import type { AlbumDetail, MediaItem, SongDetail } from "../../../lib/types";
 
 export const dynamic = "force-dynamic";
@@ -20,11 +22,16 @@ function formatDuration(ms: number): string {
 
 export default async function Page({
   params,
+  searchParams,
 }: {
   params: Promise<{ id: string }>;
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
-  await requirePageUser();
+  const user = await requirePageUser();
   const { id } = await params;
+  const query = await searchParams;
+  const rawFrom = query.from;
+  const from = Array.isArray(rawFrom) ? rawFrom[0] : rawFrom;
   let song: SongDetail | null = null;
   let error = "";
   try {
@@ -61,6 +68,12 @@ export default async function Page({
   } catch {
     // Related content is optional.
   }
+  let fromPlaylistTitle: string | null = null;
+  if (from && (await canAccessPlaylist(user, from))) {
+    const list = await getLibraryPlaylist(from).catch(() => null);
+    fromPlaylistTitle = list?.title || null;
+  }
+  const fromQuery = from ? `&from=${encodeURIComponent(from)}` : "";
 
   const year = song.releaseDate ? song.releaseDate.slice(0, 4) : "";
   const albumTracks = album?.tracks || [];
@@ -89,9 +102,37 @@ export default async function Page({
         }}
       />
       <div className="relative">
-        <Link href="/" className="text-sm text-lemon hover:underline">
-          ← Home
-        </Link>
+        <nav
+          aria-label="Breadcrumb"
+          className="flex flex-wrap items-center gap-2 text-sm text-paper/45"
+        >
+          <Link href="/" className="hover:text-paper">
+            Home
+          </Link>
+          <span>/</span>
+          {fromPlaylistTitle && from ? (
+            <>
+              <Link href="/playlists" className="hover:text-paper">
+                Playlists
+              </Link>
+              <span>/</span>
+              <Link
+                href={`/playlists/${encodeURIComponent(from)}`}
+                className="text-lemon hover:underline"
+              >
+                {fromPlaylistTitle}
+              </Link>
+              <span>/</span>
+              <span className="max-w-[240px] truncate text-paper/70">
+                {song.title}
+              </span>
+            </>
+          ) : (
+            <span className="max-w-[280px] truncate text-paper/70">
+              {song.title}
+            </span>
+          )}
+        </nav>
 
         <section className="mt-4 flex flex-wrap items-end gap-6 md:gap-8">
           <div className="size-48 shrink-0 overflow-hidden rounded-2xl bg-gradient-to-br from-blue-deep to-ink shadow-2xl shadow-black/60 sm:size-56 md:size-64">
@@ -140,7 +181,7 @@ export default async function Page({
             <p className="mb-5 text-sm text-paper/55">
               {song.albumId ? (
                 <Link
-                  href={`/albums/${encodeURIComponent(song.albumId)}`}
+                  href={`/albums/${encodeURIComponent(song.albumId)}?track=${encodeURIComponent(song.id)}${fromQuery}`}
                   className="text-paper/75 hover:text-paper hover:underline"
                 >
                   {song.album}
@@ -182,7 +223,7 @@ export default async function Page({
                   From the album
                 </h2>
                 <Link
-                  href={`/albums/${encodeURIComponent(album.id)}`}
+                  href={`/albums/${encodeURIComponent(album.id)}?track=${encodeURIComponent(song.id)}${fromQuery}`}
                   className="text-sm text-lemon hover:underline"
                 >
                   View album →
@@ -200,7 +241,7 @@ export default async function Page({
                 </div>
                 <div className="min-w-0 flex-1">
                   <Link
-                    href={`/albums/${encodeURIComponent(album.id)}`}
+                    href={`/albums/${encodeURIComponent(album.id)}?track=${encodeURIComponent(song.id)}${fromQuery}`}
                     className="block truncate font-display text-lg font-bold hover:underline"
                   >
                     {album.title}
@@ -218,7 +259,7 @@ export default async function Page({
                     return (
                       <li key={track.id}>
                         <Link
-                          href={`/songs/${encodeURIComponent(track.id)}`}
+                          href={`/albums/${encodeURIComponent(album.id)}?track=${encodeURIComponent(track.id)}${fromQuery}`}
                           aria-current={current ? "page" : undefined}
                           className={`flex items-center gap-3 rounded-xl px-2 py-1.5 transition ${
                             current

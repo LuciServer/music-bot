@@ -15,9 +15,16 @@ function MediaList({ items, kind }: { items: MediaItem[]; kind: string }) {
   return (
     <ul className="grid list-none grid-cols-[repeat(auto-fill,minmax(220px,1fr))] gap-5 p-0">
       {items.map((item) => {
-        const href = item.catalogId
-          ? `/${kind === "song" ? "songs" : "albums"}/${encodeURIComponent(item.catalogId)}`
-          : null;
+        const href =
+          kind === "song"
+            ? item.albumId && item.catalogId
+              ? `/albums/${encodeURIComponent(item.albumId)}?track=${encodeURIComponent(item.catalogId)}`
+              : item.catalogId
+                ? `/songs/${encodeURIComponent(item.catalogId)}`
+                : null
+            : item.catalogId
+              ? `/albums/${encodeURIComponent(item.catalogId)}`
+              : null;
         const body = (
           <>
             <div className="relative mb-4 overflow-hidden rounded-xl bg-gradient-to-br from-blue-deep to-ink shadow-lg shadow-black/40">
