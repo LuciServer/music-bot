@@ -7,6 +7,7 @@ import {
   RefreshCwIcon,
   SearchIcon,
   UploadIcon,
+  XIcon,
 } from "lucide-react";
 import CreatePlaylistForm from "./CreatePlaylistForm";
 import ImportSpotifyForm from "./ImportSpotifyForm";
@@ -144,8 +145,19 @@ export default function LibraryPage() {
               value={query}
               onChange={(event) => setQuery(event.target.value)}
               placeholder="Search playlists"
-              className="pl-10"
+              className="pr-10 pl-10"
             />
+            {query ? (
+              <button
+                type="button"
+                onClick={() => setQuery("")}
+                aria-label="Clear search"
+                title="Clear"
+                className="absolute top-1/2 right-3 grid size-6 -translate-y-1/2 cursor-pointer place-items-center rounded-full text-paper/50 transition hover:bg-paper/10 hover:text-paper"
+              >
+                <XIcon className="size-4" />
+              </button>
+            ) : null}
           </div>
           <h2 className="mb-2.5 mt-4 font-display text-lg font-bold text-lemon">
             Playlists ({filtered.length}

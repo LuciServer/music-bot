@@ -157,19 +157,13 @@ export default function SearchPage({ q }: { q: string }) {
     : recommended.length + albums.length > 0;
 
   return (
-    <>
-      <section className="relative overflow-hidden rounded-3xl border border-paper/10 bg-gradient-to-br from-[#fa2d48]/75 via-[#7c3aed]/35 to-ink p-6 md:p-10">
-        <div className="relative z-10 max-w-[620px]">
-          <p className="mb-2 text-[0.7rem] font-semibold tracking-[0.2em] text-paper/75 uppercase">
-            Apple Music → your library
-          </p>
-          <h1 className="mb-3 font-display text-[clamp(2.2rem,6vw,3.8rem)] leading-[0.95] font-extrabold tracking-[-0.03em]">
-            Find it. <span className="text-paper/90">Download it.</span>
-          </h1>
-          <p className="mb-5 max-w-[46ch] text-sm text-paper/80">
-            Search songs and albums, then send them to your server or straight
-            to your device.
-          </p>
+    <div className="relative">
+      <VinylRecord className="pointer-events-none fixed -top-24 -right-24 z-0 w-[340px] opacity-50 md:-right-16 md:w-[500px] md:opacity-70 lg:w-[600px]" />
+      <div className="relative z-10">
+        <h1 className="mb-4 mt-2 font-display text-[clamp(2.2rem,6vw,3.6rem)] leading-[0.98] font-extrabold tracking-[-0.03em] [font-variation-settings:'wdth'_78]">
+          Apple Music <span className="text-lemon">downloader</span>
+        </h1>
+        <div className="max-w-2xl">
           <SearchForm
             action="/"
             param="q"
@@ -180,52 +174,51 @@ export default function SearchPage({ q }: { q: string }) {
             busy={loading}
           />
         </div>
-        <VinylRecord className="pointer-events-none absolute -right-14 -bottom-20 hidden w-[300px] opacity-90 md:block lg:-right-6 lg:w-[340px]" />
-      </section>
 
-      {error ? (
-        <p className="mt-6 rounded-xl border border-red-400/30 bg-red-400/10 px-4 py-3.5 text-sm break-words">
-          {error}
-        </p>
-      ) : null}
-      {loading ? (
-        <div
-          className="flex min-h-[30vh] flex-col items-center justify-center gap-3 py-6 text-[0.95rem] text-paper/70"
-          role="status"
-          aria-live="polite"
-        >
-          <Loader2Icon className="size-8 animate-spin text-lemon" />
-          <span>Loading…</span>
-        </div>
-      ) : results ? (
-        emptySearch ? (
-          <p className="mt-8 text-paper/60">No results for “{q}”.</p>
-        ) : (
+        {error ? (
+          <p className="mt-6 max-w-2xl rounded-xl border border-red-400/30 bg-red-400/10 px-4 py-3.5 text-sm break-words">
+            {error}
+          </p>
+        ) : null}
+        {loading ? (
+          <div
+            className="flex min-h-[30vh] flex-col items-center justify-center gap-3 py-6 text-[0.95rem] text-paper/70"
+            role="status"
+            aria-live="polite"
+          >
+            <Loader2Icon className="size-8 animate-spin text-lemon" />
+            <span>Loading…</span>
+          </div>
+        ) : results ? (
+          emptySearch ? (
+            <p className="mt-8 text-paper/60">No results for “{q}”.</p>
+          ) : (
+            <>
+              <Section title="Songs" items={results.songs} kind="song" />
+              <Section title="Albums" items={results.albums} kind="album" />
+            </>
+          )
+        ) : hasContent ? (
           <>
-            <Section title="Songs" items={results.songs} kind="song" />
-            <Section title="Albums" items={results.albums} kind="album" />
+            <Section
+              title="Recommended"
+              subtitle="Saved songs"
+              items={recommended}
+              kind="song"
+            />
+            <Section
+              title="Albums"
+              subtitle="From your library"
+              items={albums}
+              kind="album"
+            />
           </>
-        )
-      ) : hasContent ? (
-        <>
-          <Section
-            title="Recommended"
-            subtitle="Saved songs"
-            items={recommended}
-            kind="song"
-          />
-          <Section
-            title="Albums"
-            subtitle="From your library"
-            items={albums}
-            kind="album"
-          />
-        </>
-      ) : (
-        <p className="mt-8 text-paper/60">
-          Search for songs or albums to get started.
-        </p>
-      )}
-    </>
+        ) : (
+          <p className="mt-8 text-paper/60">
+            Search for songs or albums to get started.
+          </p>
+        )}
+      </div>
+    </div>
   );
 }

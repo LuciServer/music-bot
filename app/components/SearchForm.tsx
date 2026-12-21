@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
-import { Loader2Icon, SearchIcon } from "lucide-react";
+import { Loader2Icon, SearchIcon, XIcon } from "lucide-react";
 import { useDebouncedValue } from "../hooks/useDebouncedValue";
 import Input from "./Input";
 
@@ -66,11 +66,27 @@ export default function SearchForm({
         onChange={(event) => setValue(event.target.value)}
         placeholder={placeholder}
         autoFocus={autoFocus}
-        className="pr-10 pl-10"
+        className="pr-16 pl-10"
       />
-      {busy ? (
-        <Loader2Icon className="absolute top-1/2 right-3.5 size-4 -translate-y-1/2 animate-spin text-lemon" />
-      ) : null}
+      <div className="absolute top-1/2 right-3 flex -translate-y-1/2 items-center gap-1">
+        {busy ? (
+          <Loader2Icon
+            className="size-4 shrink-0 animate-spin text-lemon"
+            aria-hidden="true"
+          />
+        ) : null}
+        {value ? (
+          <button
+            type="button"
+            onClick={() => setValue("")}
+            aria-label="Clear search"
+            title="Clear"
+            className="grid size-6 shrink-0 cursor-pointer place-items-center rounded-full text-paper/50 transition hover:bg-paper/10 hover:text-paper"
+          >
+            <XIcon className="size-4" />
+          </button>
+        ) : null}
+      </div>
     </form>
   );
 }
