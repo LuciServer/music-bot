@@ -6,7 +6,6 @@ import { Loader2Icon } from 'lucide-react';
 import DownloadButton from '@/components/molecules/download-button';
 import SaveToDeviceButton from '@/components/molecules/save-to-device-button';
 import SearchForm from '@/components/molecules/search-form';
-import VinylRecord from '@/components/atoms/vinyl-record';
 import { useScrollRestoration } from '@/hooks/use-scroll-restoration';
 import type { MediaItem, SearchResults } from '@/types/music';
 
@@ -157,68 +156,65 @@ export default function SearchPage({ q }: { q: string }) {
     : recommended.length + albums.length > 0;
 
   return (
-    <div className='relative'>
-      <VinylRecord className='pointer-events-none fixed top-6 right-6 z-0 w-[320px] opacity-70 blur-lg md:top-8 md:right-10 md:w-[440px] lg:w-[500px]' />
-      <div className='relative z-10'>
-        <h1 className="mb-4 mt-2 font-display text-[clamp(2.2rem,6vw,3.6rem)] leading-[0.98] font-extrabold tracking-[-0.03em] [font-variation-settings:'wdth'_78]">
-          Home
-        </h1>
-        <div className='max-w-2xl'>
-          <SearchForm
-            action='/'
-            param='q'
-            defaultValue={q}
-            placeholder='Search songs and albums'
-            label='Search Apple Music'
-            autoFocus
-            busy={loading}
-          />
-        </div>
-
-        {error ? (
-          <p className='mt-6 max-w-2xl rounded-xl border border-red-400/30 bg-red-400/10 px-4 py-3.5 text-sm break-words'>
-            {error}
-          </p>
-        ) : null}
-        {loading ? (
-          <div
-            className='flex min-h-[30vh] flex-col items-center justify-center gap-3 py-6 text-[0.95rem] text-paper/70'
-            role='status'
-            aria-live='polite'
-          >
-            <Loader2Icon className='size-8 animate-spin text-lemon' />
-            <span>Loading…</span>
-          </div>
-        ) : results ? (
-          emptySearch ? (
-            <p className='mt-8 text-paper/60'>No results for “{q}”.</p>
-          ) : (
-            <>
-              <Section title='Songs' items={results.songs} kind='song' />
-              <Section title='Albums' items={results.albums} kind='album' />
-            </>
-          )
-        ) : hasContent ? (
-          <>
-            <Section
-              title='Recommended'
-              subtitle='Saved songs'
-              items={recommended}
-              kind='song'
-            />
-            <Section
-              title='Albums'
-              subtitle='From your library'
-              items={albums}
-              kind='album'
-            />
-          </>
-        ) : (
-          <p className='mt-8 text-paper/60'>
-            Search for songs or albums to get started.
-          </p>
-        )}
+    <>
+      <h1 className="mb-4 mt-2 font-display text-[clamp(2.2rem,6vw,3.6rem)] leading-[0.98] font-extrabold tracking-[-0.03em] [font-variation-settings:'wdth'_78]">
+        Home
+      </h1>
+      <div className='max-w-2xl'>
+        <SearchForm
+          action='/'
+          param='q'
+          defaultValue={q}
+          placeholder='Search songs and albums'
+          label='Search Apple Music'
+          autoFocus
+          busy={loading}
+        />
       </div>
-    </div>
+
+      {error ? (
+        <p className='mt-6 max-w-2xl rounded-xl border border-red-400/30 bg-red-400/10 px-4 py-3.5 text-sm break-words'>
+          {error}
+        </p>
+      ) : null}
+      {loading ? (
+        <div
+          className='flex min-h-[30vh] flex-col items-center justify-center gap-3 py-6 text-[0.95rem] text-paper/70'
+          role='status'
+          aria-live='polite'
+        >
+          <Loader2Icon className='size-8 animate-spin text-lemon' />
+          <span>Loading…</span>
+        </div>
+      ) : results ? (
+        emptySearch ? (
+          <p className='mt-8 text-paper/60'>No results for “{q}”.</p>
+        ) : (
+          <>
+            <Section title='Songs' items={results.songs} kind='song' />
+            <Section title='Albums' items={results.albums} kind='album' />
+          </>
+        )
+      ) : hasContent ? (
+        <>
+          <Section
+            title='Recommended'
+            subtitle='Saved songs'
+            items={recommended}
+            kind='song'
+          />
+          <Section
+            title='Albums'
+            subtitle='From your library'
+            items={albums}
+            kind='album'
+          />
+        </>
+      ) : (
+        <p className='mt-8 text-paper/60'>
+          Search for songs or albums to get started.
+        </p>
+      )}
+    </>
   );
 }
