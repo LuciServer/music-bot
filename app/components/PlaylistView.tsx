@@ -19,6 +19,14 @@ import {
   DialogHeader,
   DialogTitle,
 } from "./ui/dialog";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "./ui/table";
 import type { MediaItem, PlaylistDetail } from "../../lib/types";
 
 interface PlaylistViewProps {
@@ -248,54 +256,69 @@ export default function PlaylistView({
               <p className="text-paper/60">Empty playlist.</p>
             ) : (
               <div className="overflow-hidden rounded-2xl border border-paper/10 bg-ink/60">
-                <div className="hidden grid-cols-[32px_44px_minmax(0,1fr)_auto] items-center gap-4 border-b border-paper/10 px-4 py-2 text-[0.65rem] font-semibold tracking-[0.16em] text-paper/40 uppercase sm:grid">
-                  <span className="text-right">#</span>
-                  <span />
-                  <span>Title</span>
-                  <span className="pr-2 text-right">Actions</span>
-                </div>
-                <ul className="divide-y divide-paper/[0.06]">
-                  {playlist.tracks.map((t, index) => (
-                    <li
-                      key={t.id}
-                      className="group grid grid-cols-[28px_44px_minmax(0,1fr)_auto] items-center gap-4 px-4 py-2.5 transition hover:bg-paper/[0.05]"
-                    >
-                      <span className="text-right text-sm tabular-nums text-paper/40 transition group-hover:text-lemon">
-                        {index + 1}
-                      </span>
-                      <div className="size-11 shrink-0 overflow-hidden rounded-md bg-gradient-to-br from-blue-deep to-ink">
-                        {t.artwork ? (
-                          <img
-                            src={t.artwork}
-                            alt=""
-                            loading="lazy"
-                            className="size-full object-cover"
-                          />
-                        ) : null}
-                      </div>
-                      <div className="grid min-w-0">
-                        <strong className="truncate text-sm font-semibold">
-                          {t.title}
-                        </strong>
-                        <small className="truncate text-xs text-paper/55">
-                          {t.artist}
-                        </small>
-                      </div>
-                      <div className="flex shrink-0 items-center gap-1.5 opacity-75 transition group-hover:opacity-100">
-                        <SaveToDeviceButton
-                          title={t.title}
-                          artist={t.artist}
-                        />
-                        <DownloadButton
-                          url={t.url}
-                          title={t.title}
-                          artist={t.artist}
-                          kind="song"
-                        />
-                      </div>
-                    </li>
-                  ))}
-                </ul>
+                <Table className="table-fixed">
+                  <TableHeader>
+                    <TableRow className="border-paper/10 hover:bg-transparent">
+                      <TableHead className="h-10 w-12 px-4 text-right text-[0.65rem] font-semibold tracking-[0.16em] text-paper/40 uppercase">
+                        #
+                      </TableHead>
+                      <TableHead className="h-10 px-2 text-[0.65rem] font-semibold tracking-[0.16em] text-paper/40 uppercase">
+                        Title
+                      </TableHead>
+                      <TableHead className="h-10 w-28 px-4 text-right text-[0.65rem] font-semibold tracking-[0.16em] text-paper/40 uppercase">
+                        Actions
+                      </TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {playlist.tracks.map((t, index) => (
+                      <TableRow
+                        key={t.id}
+                        className="group border-paper/[0.06] hover:bg-paper/[0.05]"
+                      >
+                        <TableCell className="w-12 px-4 py-2.5 text-right text-sm tabular-nums text-paper/40 transition group-hover:text-lemon">
+                          {index + 1}
+                        </TableCell>
+                        <TableCell className="px-2 py-2.5">
+                          <div className="flex min-w-0 items-center gap-3.5">
+                            <div className="size-11 shrink-0 overflow-hidden rounded-md bg-gradient-to-br from-blue-deep to-ink">
+                              {t.artwork ? (
+                                <img
+                                  src={t.artwork}
+                                  alt=""
+                                  loading="lazy"
+                                  className="size-full object-cover"
+                                />
+                              ) : null}
+                            </div>
+                            <div className="grid min-w-0">
+                              <strong className="truncate text-sm font-semibold">
+                                {t.title}
+                              </strong>
+                              <small className="truncate text-xs text-paper/55">
+                                {t.artist}
+                              </small>
+                            </div>
+                          </div>
+                        </TableCell>
+                        <TableCell className="w-28 px-4 py-2.5 text-right">
+                          <div className="flex items-center justify-end gap-1.5 opacity-75 transition group-hover:opacity-100">
+                            <SaveToDeviceButton
+                              title={t.title}
+                              artist={t.artist}
+                            />
+                            <DownloadButton
+                              url={t.url}
+                              title={t.title}
+                              artist={t.artist}
+                              kind="song"
+                            />
+                          </div>
+                        </TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
               </div>
             )}
           </section>

@@ -13,14 +13,14 @@ export default function PlaylistsView({
   }
 
   return (
-    <ul className="grid list-none grid-cols-[repeat(auto-fill,minmax(160px,1fr))] gap-4 p-0">
+    <ul className="grid list-none grid-cols-[repeat(auto-fill,minmax(220px,1fr))] gap-5 p-0">
       {playlists.map((p) => (
         <li key={p.id}>
           <Link
             href={`/playlists/${encodeURIComponent(p.id)}`}
-            className="group block rounded-2xl bg-ink/50 p-3 text-paper no-underline transition hover:bg-ink"
+            className="group block rounded-2xl bg-ink/50 p-4 text-paper no-underline transition hover:bg-ink"
           >
-            <div className="relative mb-3 overflow-hidden rounded-xl bg-gradient-to-br from-blue-deep to-ink shadow-lg shadow-black/40">
+            <div className="relative mb-4 overflow-hidden rounded-xl bg-gradient-to-br from-blue-deep to-ink shadow-lg shadow-black/40">
               {p.artwork ? (
                 <img
                   src={p.artwork}
@@ -32,10 +32,10 @@ export default function PlaylistsView({
                 <div className="aspect-square w-full" aria-hidden="true" />
               )}
             </div>
-            <strong className="block truncate text-sm font-semibold">
+            <strong className="block truncate text-base font-semibold">
               {p.title}
             </strong>
-            <small className="block truncate text-xs text-paper/55">
+            <small className="block truncate text-[0.82rem] text-paper/55">
               {p.trackCount != null ? `${p.trackCount} tracks` : "Playlist"}
             </small>
           </Link>

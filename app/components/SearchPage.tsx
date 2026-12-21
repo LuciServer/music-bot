@@ -11,13 +11,13 @@ import type { MediaItem, SearchResults } from "../../lib/types";
 function MediaList({ items, kind }: { items: MediaItem[]; kind: string }) {
   if (!items.length) return null;
   return (
-    <ul className="grid list-none grid-cols-[repeat(auto-fill,minmax(160px,1fr))] gap-4 p-0">
+    <ul className="grid list-none grid-cols-[repeat(auto-fill,minmax(220px,1fr))] gap-5 p-0">
       {items.map((item) => (
         <li
           key={`${kind}-${item.id}`}
-          className="group rounded-2xl bg-ink/50 p-3 transition hover:bg-ink"
+          className="group rounded-2xl bg-ink/50 p-4 transition hover:bg-ink"
         >
-          <div className="relative mb-3 overflow-hidden rounded-xl bg-gradient-to-br from-blue-deep to-ink shadow-lg shadow-black/40">
+          <div className="relative mb-4 overflow-hidden rounded-xl bg-gradient-to-br from-blue-deep to-ink shadow-lg shadow-black/40">
             {item.artwork ? (
               <img
                 src={item.artwork}
@@ -29,13 +29,13 @@ function MediaList({ items, kind }: { items: MediaItem[]; kind: string }) {
               <div className="aspect-square w-full" aria-hidden="true" />
             )}
           </div>
-          <strong className="block truncate text-sm font-semibold">
+          <strong className="block truncate text-base font-semibold">
             {item.title}
           </strong>
-          <small className="block truncate text-xs text-paper/55">
+          <small className="block truncate text-[0.82rem] text-paper/55">
             {[item.artist, item.album].filter(Boolean).join(" · ")}
           </small>
-          <div className="mt-3 flex min-w-0 flex-wrap items-center gap-2">
+          <div className="mt-4 flex min-w-0 flex-wrap items-center gap-2">
             {kind === "song" ? (
               <SaveToDeviceButton title={item.title} artist={item.artist} />
             ) : null}
