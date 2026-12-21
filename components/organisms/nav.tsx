@@ -123,12 +123,12 @@ export default function Nav() {
     <>
       <aside
         className={`sticky top-0 hidden h-screen shrink-0 flex-col gap-6 border-r border-paper/10 bg-ink transition-[width] duration-200 md:flex ${
-          collapsed ? 'w-20 items-center p-2' : 'w-60 p-3'
+          collapsed ? 'w-20 items-center px-2 pt-5 pb-3' : 'w-60 p-3'
         }`}
       >
         <div
           className={`flex w-full items-center gap-2 ${
-            collapsed ? 'justify-center' : 'justify-between px-1'
+            collapsed ? 'justify-center py-2' : 'justify-between px-1 py-1'
           }`}
         >
           <Link
