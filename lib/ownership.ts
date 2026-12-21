@@ -6,6 +6,16 @@ interface PlaylistOwnerDoc {
   ownerId: string;
   source: string;
   createdAt: Date;
+  sharedWith?: string[];
+}
+
+export interface PlaylistAccess {
+  ownerId: string;
+  sharedWith: string[];
+}
+
+function toAccess(doc: PlaylistOwnerDoc): PlaylistAccess {
+  return { ownerId: String(doc.ownerId), sharedWith: doc.sharedWith || [] };
 }
 
 export async function assignPlaylistOwner(
@@ -28,26 +38,60 @@ export async function assignPlaylistOwner(
   );
 }
 
-export async function getPlaylistOwner(
+export async function getPlaylistAccess(
   applePlaylistId: string,
-): Promise<string | null> {
+): Promise<PlaylistAccess | null> {
   const db = await getDb();
   const doc = await db
     .collection<PlaylistOwnerDoc>("playlists")
     .findOne({ applePlaylistId });
-  return doc ? String(doc.ownerId) : null;
+  return doc ? toAccess(doc) : null;
 }
 
-export async function getPlaylistOwners(
+export async function getPlaylistAccessMap(
   applePlaylistIds: string[],
-): Promise<Map<string, string>> {
+): Promise<Map<string, PlaylistAccess>> {
   if (!applePlaylistIds.length) return new Map();
   const db = await getDb();
   const docs = await db
     .collection<PlaylistOwnerDoc>("playlists")
     .find({ applePlaylistId: { $in: applePlaylistIds } })
     .toArray();
-  return new Map(docs.map((doc) => [doc.applePlaylistId, String(doc.ownerId)]));
+  return new Map(
+    docs.map((doc) => [doc.applePlaylistId, toAccess(doc)]),
+  );
+}
+
+export async function setPlaylistAccess(
+  applePlaylistId: string,
+  userId: string,
+  allowed: boolean,
+  fallbackOwnerId: string,
+): Promise<string[]> {
+  const db = await getDb();
+  const collection = db.collection<PlaylistOwnerDoc>("playlists");
+  if (allowed) {
+    await collection.updateOne(
+      { applePlaylistId },
+      {
+        $setOnInsert: {
+          applePlaylistId,
+          ownerId: fallbackOwnerId,
+          source: "shared",
+          createdAt: new Date(),
+        },
+        $addToSet: { sharedWith: userId },
+      },
+      { upsert: true },
+    );
+  } else {
+    await collection.updateOne(
+      { applePlaylistId },
+      { $pull: { sharedWith: userId } },
+    );
+  }
+  const doc = await collection.findOne({ applePlaylistId });
+  return doc?.sharedWith || [];
 }
 
 export async function removePlaylistOwner(
@@ -64,6 +108,16 @@ export async function canAccessPlaylist(
   applePlaylistId: string,
 ): Promise<boolean> {
   if (user.role === "admin") return true;
-  const ownerId = await getPlaylistOwner(applePlaylistId);
-  return ownerId === user.id;
+  const access = await getPlaylistAccess(applePlaylistId);
+  if (!access) return false;
+  return access.ownerId === user.id || access.sharedWith.includes(user.id);
+}
+
+export async function canManagePlaylist(
+  user: AppUser,
+  applePlaylistId: string,
+): Promise<boolean> {
+  if (user.role === "admin") return true;
+  const access = await getPlaylistAccess(applePlaylistId);
+  return Boolean(access && access.ownerId === user.id);
 }

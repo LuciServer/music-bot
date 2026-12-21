@@ -7,6 +7,7 @@ import {
 } from "../../../../lib/apple-music";
 import {
   canAccessPlaylist,
+  canManagePlaylist,
   removePlaylistOwner,
 } from "../../../../lib/ownership";
 
@@ -26,9 +27,10 @@ export async function GET(
     const query = request.nextUrl.searchParams;
     const add = String(query.get("add") || "").trim();
     const refresh = query.get("refresh") === "1";
+    const canManage = await canManagePlaylist(user, id);
     const playlist = await getLibraryPlaylist(id, { refresh });
-    const addResults = add ? (await searchCatalog(add)).songs : [];
-    return NextResponse.json({ playlist, addResults }, noStore);
+    const addResults = add && canManage ? (await searchCatalog(add)).songs : [];
+    return NextResponse.json({ playlist, addResults, canManage }, noStore);
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
     return NextResponse.json({ error: message }, { status: 502, ...noStore });
@@ -43,7 +45,7 @@ export async function DELETE(
   if (response) return response;
   try {
     const { id } = await params;
-    if (!(await canAccessPlaylist(user, id))) {
+    if (!(await canManagePlaylist(user, id))) {
       return NextResponse.json({ error: "Forbidden" }, { status: 403, ...noStore });
     }
     await deletePlaylist(id);

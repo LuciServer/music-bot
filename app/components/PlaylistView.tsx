@@ -7,6 +7,8 @@ import { Loader2Icon, Trash2Icon } from "lucide-react";
 import AddTrackButton from "./AddTrackButton";
 import ConfirmDialog from "./ConfirmDialog";
 import DownloadButton from "./DownloadButton";
+import PlaylistSharing from "./PlaylistSharing";
+import SaveToDeviceButton from "./SaveToDeviceButton";
 import SearchForm from "./SearchForm";
 import { useToast } from "./Toast";
 import { Button } from "./ui/button";
@@ -15,13 +17,15 @@ import type { MediaItem, PlaylistDetail } from "../../lib/types";
 interface PlaylistViewProps {
   id: string;
   add: string;
+  isAdmin: boolean;
 }
 
-export default function PlaylistView({ id, add }: PlaylistViewProps) {
+export default function PlaylistView({ id, add, isAdmin }: PlaylistViewProps) {
   const router = useRouter();
   const toast = useToast();
   const [playlist, setPlaylist] = useState<PlaylistDetail | null>(null);
   const [addResults, setAddResults] = useState<MediaItem[]>([]);
+  const [canManage, setCanManage] = useState(false);
   const [loading, setLoading] = useState(true);
   const [deleting, setDeleting] = useState(false);
   const [confirmOpen, setConfirmOpen] = useState(false);
@@ -39,6 +43,7 @@ export default function PlaylistView({ id, add }: PlaylistViewProps) {
       const data = (await res.json()) as {
         playlist?: PlaylistDetail;
         addResults?: MediaItem[];
+        canManage?: boolean;
         error?: string;
       };
       if (!res.ok || !data.playlist) {
@@ -46,6 +51,7 @@ export default function PlaylistView({ id, add }: PlaylistViewProps) {
       }
       setPlaylist(data.playlist);
       setAddResults(data.addResults || []);
+      setCanManage(Boolean(data.canManage));
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
     } finally {
@@ -82,7 +88,7 @@ export default function PlaylistView({ id, add }: PlaylistViewProps) {
         <h1 className="mb-3 mr-auto mt-4 font-display text-[clamp(2.2rem,6vw,3.6rem)] leading-[0.98] font-extrabold tracking-[-0.03em] [font-variation-settings:'wdth'_78]">
           {playlist ? playlist.title : "Playlist"}
         </h1>
-        {playlist ? (
+        {playlist && canManage ? (
           <Button
             variant="destructive"
             type="button"
@@ -143,7 +149,10 @@ export default function PlaylistView({ id, add }: PlaylistViewProps) {
                       {t.artist}
                     </small>
                   </div>
-                  <DownloadButton url={t.url} />
+                  <div className="flex items-center gap-2">
+                    <SaveToDeviceButton title={t.title} artist={t.artist} />
+                    <DownloadButton url={t.url} />
+                  </div>
                 </li>
               ))}
             </ul>
@@ -151,49 +160,58 @@ export default function PlaylistView({ id, add }: PlaylistViewProps) {
         </>
       ) : null}
 
-      <h2 className="mb-2.5 mt-7 font-display text-lg font-bold text-lemon">
-        Add songs
-      </h2>
-      <SearchForm
-        action={`/playlists/${encodeURIComponent(id)}`}
-        param="add"
-        defaultValue={add}
-        placeholder="Search songs to add"
-        label="Search songs to add"
-        id="add"
-        busy={loading}
-      />
-      {!loading && addResults.length > 0 ? (
-        <ul className="mt-3 grid list-none gap-2.5 p-0">
-          {addResults.map((s) => (
-            <li
-              key={s.id}
-              className="flex items-center gap-3.5 rounded-2xl bg-ink px-3.5 py-2.5 shadow-[0_20px_50px_rgba(5,8,60,0.35)] transition hover:bg-[#121848]"
-            >
-              {s.artwork ? (
-                <img
-                  src={s.artwork}
-                  alt=""
-                  loading="lazy"
-                  className="size-[52px] shrink-0 rounded-lg object-cover"
-                />
-              ) : null}
-              <div className="grid min-w-0 flex-1">
-                <strong className="truncate font-semibold">{s.title}</strong>
-                <small className="text-[0.88rem] text-paper/65">
-                  {s.artist}
-                </small>
-              </div>
-              <AddTrackButton
-                playlistId={id}
-                songId={s.id}
-                title={s.title}
-                onAdded={load}
-              />
-            </li>
-          ))}
-        </ul>
+      {canManage ? (
+        <>
+          <h2 className="mb-2.5 mt-7 font-display text-lg font-bold text-lemon">
+            Add songs
+          </h2>
+          <SearchForm
+            action={`/playlists/${encodeURIComponent(id)}`}
+            param="add"
+            defaultValue={add}
+            placeholder="Search songs to add"
+            label="Search songs to add"
+            id="add"
+            busy={loading}
+          />
+          {!loading && addResults.length > 0 ? (
+            <ul className="mt-3 grid list-none gap-2.5 p-0">
+              {addResults.map((s) => (
+                <li
+                  key={s.id}
+                  className="flex items-center gap-3.5 rounded-2xl bg-ink px-3.5 py-2.5 shadow-[0_20px_50px_rgba(5,8,60,0.35)] transition hover:bg-[#121848]"
+                >
+                  {s.artwork ? (
+                    <img
+                      src={s.artwork}
+                      alt=""
+                      loading="lazy"
+                      className="size-[52px] shrink-0 rounded-lg object-cover"
+                    />
+                  ) : null}
+                  <div className="grid min-w-0 flex-1">
+                    <strong className="truncate font-semibold">{s.title}</strong>
+                    <small className="text-[0.88rem] text-paper/65">
+                      {s.artist}
+                    </small>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <SaveToDeviceButton title={s.title} artist={s.artist} />
+                    <AddTrackButton
+                      playlistId={id}
+                      songId={s.id}
+                      title={s.title}
+                      onAdded={load}
+                    />
+                  </div>
+                </li>
+              ))}
+            </ul>
+          ) : null}
+        </>
       ) : null}
+
+      {isAdmin ? <PlaylistSharing playlistId={id} /> : null}
 
       <ConfirmDialog
         open={confirmOpen}

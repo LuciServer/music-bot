@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { authorize } from "../../../lib/auth";
 import { getLibrary } from "../../../lib/apple-music";
-import { getPlaylistOwners } from "../../../lib/ownership";
+import { getPlaylistAccessMap } from "../../../lib/ownership";
 
 const noStore = { headers: { "Cache-Control": "no-store" } };
 
@@ -14,8 +14,14 @@ export async function GET(request: NextRequest) {
     if (user.role === "admin") {
       return NextResponse.json(data, noStore);
     }
-    const owners = await getPlaylistOwners(data.playlists.map((p) => p.id));
-    const playlists = data.playlists.filter((p) => owners.get(p.id) === user.id);
+    const access = await getPlaylistAccessMap(data.playlists.map((p) => p.id));
+    const playlists = data.playlists.filter((p) => {
+      const entry = access.get(p.id);
+      return Boolean(
+        entry &&
+          (entry.ownerId === user.id || entry.sharedWith.includes(user.id)),
+      );
+    });
     return NextResponse.json({ playlists, songs: [], albums: [] }, noStore);
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);

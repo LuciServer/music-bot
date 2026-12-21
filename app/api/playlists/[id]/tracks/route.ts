@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { authorize } from "../../../../../lib/auth";
 import { addTrackToPlaylist } from "../../../../../lib/apple-music";
-import { canAccessPlaylist } from "../../../../../lib/ownership";
+import { canManagePlaylist } from "../../../../../lib/ownership";
 
 export async function POST(
   request: NextRequest,
@@ -11,7 +11,7 @@ export async function POST(
   if (response) return response;
   try {
     const { id } = await params;
-    if (!(await canAccessPlaylist(user, id))) {
+    if (!(await canManagePlaylist(user, id))) {
       return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
     const body = (await request.json()) as { songId?: unknown };

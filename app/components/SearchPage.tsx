@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { Loader2Icon } from "lucide-react";
 import DownloadButton from "./DownloadButton";
+import SaveToDeviceButton from "./SaveToDeviceButton";
 import SearchForm from "./SearchForm";
 import ViewToggle from "./ViewToggle";
 import type { MediaItem, SearchResults } from "../../lib/types";
@@ -25,7 +26,7 @@ function MediaList({
         {items.map((item) => (
           <li
             key={`${kind}-${item.id}`}
-            className="grid gap-1.5 rounded-2xl bg-ink p-2.5 shadow-[0_20px_50px_rgba(5,8,60,0.35)] transition hover:-translate-y-0.5 hover:bg-[#121848] [&_button]:w-full"
+            className="grid gap-1.5 rounded-2xl bg-ink p-2.5 shadow-[0_20px_50px_rgba(5,8,60,0.35)] transition hover:-translate-y-0.5 hover:bg-[#121848]"
           >
             {item.artwork ? (
               <img
@@ -46,7 +47,10 @@ function MediaList({
             <small className="truncate text-xs text-paper/65">
               {[item.artist, item.album].filter(Boolean).join(" · ")}
             </small>
-            <div className="mt-1">
+            <div className="mt-1 flex items-center gap-2">
+              {kind === "song" ? (
+                <SaveToDeviceButton title={item.title} artist={item.artist} />
+              ) : null}
               <DownloadButton url={item.url} />
             </div>
           </li>
@@ -75,7 +79,12 @@ function MediaList({
               {[item.artist, item.album].filter(Boolean).join(" · ")}
             </small>
           </div>
-          <DownloadButton url={item.url} />
+          <div className="flex items-center gap-2">
+            {kind === "song" ? (
+              <SaveToDeviceButton title={item.title} artist={item.artist} />
+            ) : null}
+            <DownloadButton url={item.url} />
+          </div>
         </li>
       ))}
     </ul>

@@ -7,7 +7,7 @@ import {
 } from "../../../../lib/apple-music";
 import {
   assignPlaylistOwner,
-  canAccessPlaylist,
+  canManagePlaylist,
 } from "../../../../lib/ownership";
 import { fetchSpotifyPlaylist } from "../../../../lib/spotify";
 
@@ -40,7 +40,7 @@ export async function POST(request: NextRequest) {
       playlistId?: string;
     };
     let playlistId = String(body.playlistId || "").trim();
-    if (playlistId && !(await canAccessPlaylist(user, playlistId))) {
+    if (playlistId && !(await canManagePlaylist(user, playlistId))) {
       return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
     const spotify = await fetchSpotifyPlaylist(body.url || "");
