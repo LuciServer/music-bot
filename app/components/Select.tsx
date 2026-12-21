@@ -1,13 +1,18 @@
 "use client";
 
+import { useState } from "react";
+import { CheckIcon, ChevronDownIcon } from "lucide-react";
 import { cn } from "../../lib/utils";
+import { Button } from "./ui/button";
 import {
-  Select as UiSelect,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "./ui/select";
+  Command,
+  CommandEmpty,
+  CommandGroup,
+  CommandInput,
+  CommandItem,
+  CommandList,
+} from "./ui/command";
+import { Popover, PopoverContent, PopoverTrigger } from "./ui/popover";
 
 export interface SelectOption {
   value: string;
@@ -20,7 +25,6 @@ interface SelectProps {
   options: SelectOption[];
   placeholder?: string;
   disabled?: boolean;
-  name?: string;
   id?: string;
   className?: string;
   "aria-label"?: string;
@@ -32,35 +36,72 @@ export default function Select({
   options,
   placeholder = "Select",
   disabled,
-  name,
   id,
   className,
   ...rest
 }: SelectProps) {
+  const [open, setOpen] = useState(false);
+  const selected = options.find((option) => option.value === value);
+
   return (
-    <UiSelect
-      value={value}
-      onValueChange={onValueChange}
-      disabled={disabled}
-      name={name}
+    <Popover
+      open={open}
+      onOpenChange={(next) => {
+        if (!disabled) setOpen(next);
+      }}
     >
-      <SelectTrigger
-        id={id}
-        aria-label={rest["aria-label"]}
-        className={cn(
-          "h-11 min-w-[180px] max-w-60 rounded-xl border-paper/20 bg-ink text-paper data-[placeholder]:text-paper/50",
-          className,
-        )}
+      <PopoverTrigger asChild>
+        <Button
+          id={id}
+          type="button"
+          variant="outline"
+          role="combobox"
+          aria-expanded={open}
+          aria-label={rest["aria-label"]}
+          disabled={disabled}
+          className={cn(
+            "h-11 min-w-[180px] max-w-60 justify-between rounded-xl border-paper/20 bg-ink px-3.5 text-[0.95rem] font-medium text-paper hover:bg-blue-deep hover:text-paper",
+            className,
+          )}
+        >
+          <span className="truncate">
+            {selected ? selected.label : placeholder}
+          </span>
+          <ChevronDownIcon className="size-4 shrink-0 opacity-60" />
+        </Button>
+      </PopoverTrigger>
+      <PopoverContent
+        align="start"
+        className="w-[var(--radix-popover-trigger-width)] min-w-[220px] rounded-xl border-paper/15 bg-ink p-0 text-paper"
       >
-        <SelectValue placeholder={placeholder} />
-      </SelectTrigger>
-      <SelectContent className="rounded-xl border-paper/15 bg-ink text-paper">
-        {options.map((option) => (
-          <SelectItem key={option.value} value={option.value}>
-            {option.label}
-          </SelectItem>
-        ))}
-      </SelectContent>
-    </UiSelect>
+        <Command className="bg-transparent">
+          <CommandInput placeholder="Search…" className="text-paper" />
+          <CommandList>
+            <CommandEmpty>No results.</CommandEmpty>
+            <CommandGroup>
+              {options.map((option) => (
+                <CommandItem
+                  key={option.value}
+                  value={`${option.label} ${option.value}`}
+                  onSelect={() => {
+                    onValueChange?.(option.value);
+                    setOpen(false);
+                  }}
+                  className="text-paper"
+                >
+                  <CheckIcon
+                    className={cn(
+                      "size-4",
+                      option.value === value ? "opacity-100" : "opacity-0",
+                    )}
+                  />
+                  {option.label}
+                </CommandItem>
+              ))}
+            </CommandGroup>
+          </CommandList>
+        </Command>
+      </PopoverContent>
+    </Popover>
   );
 }
