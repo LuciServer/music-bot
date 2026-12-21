@@ -39,7 +39,12 @@ function MediaList({ items, kind }: { items: MediaItem[]; kind: string }) {
             {kind === "song" ? (
               <SaveToDeviceButton title={item.title} artist={item.artist} />
             ) : null}
-            <DownloadButton url={item.url} />
+            <DownloadButton
+              url={item.url}
+              title={item.title}
+              artist={item.artist}
+              kind={kind}
+            />
           </div>
         </li>
       ))}

@@ -151,7 +151,12 @@ export default function PlaylistView({ id, add, isAdmin }: PlaylistViewProps) {
                   </div>
                   <div className="flex items-center gap-2">
                     <SaveToDeviceButton title={t.title} artist={t.artist} />
-                    <DownloadButton url={t.url} />
+                    <DownloadButton
+                      url={t.url}
+                      title={t.title}
+                      artist={t.artist}
+                      kind="song"
+                    />
                   </div>
                 </li>
               ))}

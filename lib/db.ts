@@ -31,6 +31,10 @@ async function ensureIndexes(db: Db): Promise<void> {
     .collection("playlists")
     .createIndex({ applePlaylistId: 1 }, { unique: true });
   await db.collection("playlists").createIndex({ ownerId: 1 });
+  await db.collection("downloads").createIndex({ jobId: 1 }, { unique: true });
+  await db
+    .collection("downloads")
+    .createIndex({ ownerId: 1, createdAt: -1 });
 }
 
 export async function getDb(): Promise<Db> {

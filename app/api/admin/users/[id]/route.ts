@@ -69,6 +69,10 @@ export async function DELETE(
     }
     await db.collection("users").deleteOne({ _id });
     await db.collection("sessions").deleteMany({ userId: _id });
+    const sharedId = _id.toString();
+    await db
+      .collection<{ sharedWith?: string[] }>("playlists")
+      .updateMany({ sharedWith: sharedId }, { $pull: { sharedWith: sharedId } });
     return NextResponse.json({ ok: true });
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);

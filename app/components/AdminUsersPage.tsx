@@ -6,6 +6,14 @@ import ConfirmDialog from "./ConfirmDialog";
 import Input from "./Input";
 import { useToast } from "./Toast";
 import { Button } from "./ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "./ui/dialog";
 
 interface UserRow {
   id: string;
@@ -24,6 +32,9 @@ export default function AdminUsersPage() {
   const [busy, setBusy] = useState(false);
   const [pendingDelete, setPendingDelete] = useState<UserRow | null>(null);
   const [deleteBusy, setDeleteBusy] = useState(false);
+  const [resetTarget, setResetTarget] = useState<UserRow | null>(null);
+  const [resetPassword, setResetPassword] = useState("");
+  const [resetBusy, setResetBusy] = useState(false);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -103,6 +114,35 @@ export default function AdminUsersPage() {
       toast(err instanceof Error ? err.message : String(err), "error");
     } finally {
       setDeleteBusy(false);
+    }
+  }
+
+  async function confirmResetPassword(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!resetTarget || resetBusy) return;
+    if (resetPassword.length < 6) {
+      toast("Password must be at least 6 characters", "error");
+      return;
+    }
+    setResetBusy(true);
+    try {
+      const res = await fetch(
+        `/api/admin/users/${encodeURIComponent(resetTarget.id)}`,
+        {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ password: resetPassword }),
+        },
+      );
+      const data = (await res.json()) as { error?: string };
+      if (!res.ok) throw new Error(data.error || "Could not reset password");
+      toast(`Password reset for "${resetTarget.username}"`, "success");
+      setResetTarget(null);
+      setResetPassword("");
+    } catch (err) {
+      toast(err instanceof Error ? err.message : String(err), "error");
+    } finally {
+      setResetBusy(false);
     }
   }
 
@@ -186,6 +226,17 @@ export default function AdminUsersPage() {
                     variant="outline"
                     size="sm"
                     type="button"
+                    onClick={() => {
+                      setResetTarget(u);
+                      setResetPassword("");
+                    }}
+                  >
+                    Reset password
+                  </Button>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    type="button"
                     onClick={() => updateUser(u.id, { disabled: !u.disabled })}
                   >
                     {u.disabled ? "Enable" : "Disable"}
@@ -204,6 +255,58 @@ export default function AdminUsersPage() {
           ))}
         </ul>
       )}
+
+      <Dialog
+        open={Boolean(resetTarget)}
+        onOpenChange={(open) => {
+          if (!open && !resetBusy) {
+            setResetTarget(null);
+            setResetPassword("");
+          }
+        }}
+      >
+        <DialogContent className="gap-4 rounded-2xl border-paper/15 bg-ink p-5 text-paper shadow-[0_30px_70px_rgba(5,8,60,0.6)]">
+          <DialogHeader>
+            <DialogTitle className="font-display text-lg font-bold">
+              Reset password
+            </DialogTitle>
+            <DialogDescription className="text-paper/80">
+              Set a new password for {resetTarget?.username}.
+            </DialogDescription>
+          </DialogHeader>
+          <form className="grid gap-2.5" onSubmit={confirmResetPassword}>
+            <Input
+              type="password"
+              placeholder="New password (6+ chars)"
+              autoComplete="new-password"
+              value={resetPassword}
+              onChange={(event) => setResetPassword(event.target.value)}
+              required
+              minLength={6}
+              disabled={resetBusy}
+            />
+            <DialogFooter>
+              <Button
+                variant="outline"
+                type="button"
+                onClick={() => {
+                  setResetTarget(null);
+                  setResetPassword("");
+                }}
+                disabled={resetBusy}
+              >
+                Cancel
+              </Button>
+              <Button type="submit" disabled={resetBusy}>
+                {resetBusy ? (
+                  <Loader2Icon className="size-4 animate-spin" />
+                ) : null}
+                {resetBusy ? "Resetting" : "Reset password"}
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
 
       <ConfirmDialog
         open={Boolean(pendingDelete)}

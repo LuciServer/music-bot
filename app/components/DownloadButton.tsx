@@ -6,7 +6,19 @@ import { useToast } from "./Toast";
 import { Button } from "./ui/button";
 import type { DownloadJob } from "../../lib/types";
 
-export default function DownloadButton({ url }: { url: string | null }) {
+interface DownloadButtonProps {
+  url: string | null;
+  title?: string;
+  artist?: string;
+  kind?: string;
+}
+
+export default function DownloadButton({
+  url,
+  title,
+  artist,
+  kind,
+}: DownloadButtonProps) {
   const toast = useToast();
   const [job, setJob] = useState<DownloadJob | null>(null);
   const [starting, setStarting] = useState(false);
@@ -18,7 +30,7 @@ export default function DownloadButton({ url }: { url: string | null }) {
       const res = await fetch("/api/download", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ url }),
+        body: JSON.stringify({ url, title, artist, kind }),
       });
       const data = (await res.json()) as { id?: string; error?: string };
       if (!res.ok || !data.id) {
