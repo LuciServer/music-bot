@@ -3,18 +3,39 @@
 import { useEffect, useState } from "react";
 import { Loader2Icon } from "lucide-react";
 import DownloadButton from "./DownloadButton";
+import { usePlayer } from "./Player";
 import SaveToDeviceButton from "./SaveToDeviceButton";
 import SearchForm from "./SearchForm";
 import type { MediaItem, SearchResults } from "../../lib/types";
 
 function MediaList({ items, kind }: { items: MediaItem[]; kind: string }) {
+  const { select, track } = usePlayer();
   if (!items.length) return null;
   return (
     <ul className="grid list-none grid-cols-[repeat(auto-fill,minmax(150px,1fr))] gap-3 p-0">
-      {items.map((item) => (
+      {items.map((item) => {
+        const selectable = kind === "song";
+        const selected =
+          selectable &&
+          track?.title === item.title &&
+          track?.artist === item.artist;
+        return (
         <li
           key={`${kind}-${item.id}`}
-          className="grid gap-1.5 rounded-2xl bg-ink p-2.5 shadow-[0_20px_50px_rgba(5,8,60,0.35)] transition hover:-translate-y-0.5 hover:bg-[#121848]"
+          onClick={
+            selectable
+              ? () =>
+                  select({
+                    title: item.title,
+                    artist: item.artist,
+                    artwork: item.artwork,
+                    url: item.url,
+                  })
+              : undefined
+          }
+          className={`grid gap-1.5 rounded-2xl bg-ink p-2.5 shadow-[0_20px_50px_rgba(5,8,60,0.35)] transition hover:-translate-y-0.5 hover:bg-[#121848] ${
+            selectable ? "cursor-pointer" : ""
+          } ${selected ? "ring-1 ring-lemon" : ""}`}
         >
           {item.artwork ? (
             <img
@@ -47,7 +68,8 @@ function MediaList({ items, kind }: { items: MediaItem[]; kind: string }) {
             />
           </div>
         </li>
-      ))}
+        );
+      })}
     </ul>
   );
 }

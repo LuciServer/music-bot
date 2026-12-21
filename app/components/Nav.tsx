@@ -2,8 +2,16 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useEffect, useState, type FormEvent } from "react";
-import { Loader2Icon } from "lucide-react";
+import { useEffect, useState, type ComponentType, type FormEvent } from "react";
+import {
+  DownloadIcon,
+  HomeIcon,
+  ListMusicIcon,
+  Loader2Icon,
+  LogOutIcon,
+  MusicIcon,
+  UsersIcon,
+} from "lucide-react";
 import Input from "./Input";
 import { useToast } from "./Toast";
 import { Button } from "./ui/button";
@@ -21,13 +29,28 @@ interface NavUser {
   role: "admin" | "user";
 }
 
-function navClass(active: boolean): string {
-  return [
-    "relative px-0.5 py-1.5 text-[0.95rem] font-semibold transition-colors",
-    "after:absolute after:inset-x-0 after:-bottom-px after:h-0.5 after:origin-left after:rounded after:bg-lemon after:transition-transform",
-    active ? "text-lemon after:scale-x-100" : "text-paper/70 after:scale-x-0 hover:text-paper",
-  ].join(" ");
+interface NavItem {
+  href: string;
+  label: string;
+  icon: ComponentType<{ className?: string }>;
+  active: (pathname: string) => boolean;
 }
+
+const NAV_ITEMS: NavItem[] = [
+  { href: "/", label: "Home", icon: HomeIcon, active: (p) => p === "/" },
+  {
+    href: "/playlists",
+    label: "Playlists",
+    icon: ListMusicIcon,
+    active: (p) => p.startsWith("/playlists"),
+  },
+  {
+    href: "/downloads",
+    label: "Downloads",
+    icon: DownloadIcon,
+    active: (p) => p.startsWith("/downloads"),
+  },
+];
 
 export default function Nav() {
   const pathname = usePathname();
@@ -93,69 +116,121 @@ export default function Nav() {
 
   if (pathname === "/login") return null;
 
-  const homeActive = pathname === "/";
-  const playlistsActive = pathname.startsWith("/playlists");
-  const downloadsActive = pathname.startsWith("/downloads");
-  const adminActive = pathname.startsWith("/admin");
+  const items = user?.role === "admin"
+    ? [
+        ...NAV_ITEMS,
+        {
+          href: "/admin/users",
+          label: "Users",
+          icon: UsersIcon,
+          active: (p: string) => p.startsWith("/admin"),
+        },
+      ]
+    : NAV_ITEMS;
 
   return (
     <>
-      <header className="sticky top-0 z-20 border-b border-paper/15 bg-ink/30 backdrop-blur-xl backdrop-saturate-150">
-        <div className="mx-auto flex w-full max-w-[880px] items-center justify-between gap-4 px-5 py-2.5">
-          <nav className="flex gap-6" aria-label="Main">
-            <Link
-              href="/"
-              className={navClass(homeActive)}
-              aria-current={homeActive ? "page" : undefined}
-            >
-              Home
-            </Link>
-            <Link
-              href="/playlists"
-              className={navClass(playlistsActive)}
-              aria-current={playlistsActive ? "page" : undefined}
-            >
-              Playlists
-            </Link>
-            <Link
-              href="/downloads"
-              className={navClass(downloadsActive)}
-              aria-current={downloadsActive ? "page" : undefined}
-            >
-              Downloads
-            </Link>
-            {user?.role === "admin" ? (
+      <aside className="sticky top-0 hidden h-screen w-60 shrink-0 flex-col gap-6 border-r border-paper/15 bg-ink/30 p-4 backdrop-blur-xl md:flex">
+        <Link
+          href="/"
+          className="flex items-center gap-2 px-2 py-2 font-display text-lg font-extrabold tracking-tight text-paper"
+        >
+          <MusicIcon className="size-5 text-lemon" />
+          Music<span className="text-lemon">.</span>
+        </Link>
+        <nav className="flex flex-1 flex-col gap-1" aria-label="Main">
+          {items.map((item) => {
+            const Icon = item.icon;
+            const isActive = item.active(pathname);
+            return (
               <Link
-                href="/admin/users"
-                className={navClass(adminActive)}
-                aria-current={adminActive ? "page" : undefined}
+                key={item.href}
+                href={item.href}
+                aria-current={isActive ? "page" : undefined}
+                className={`flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-semibold transition-colors ${
+                  isActive
+                    ? "bg-lemon text-ink"
+                    : "text-paper/75 hover:bg-paper/10 hover:text-paper"
+                }`}
               >
-                Users
+                <Icon className="size-4" />
+                {item.label}
               </Link>
-            ) : null}
-          </nav>
-          {user ? (
-            <div className="flex items-center gap-2.5 text-sm text-paper/75">
-              <button
-                type="button"
-                onClick={() => setPasswordOpen(true)}
-                className="cursor-pointer underline-offset-2 hover:text-paper hover:underline"
-                title="Change password"
+            );
+          })}
+        </nav>
+        {user ? (
+          <div className="grid gap-2 border-t border-paper/15 pt-4">
+            <button
+              type="button"
+              onClick={() => setPasswordOpen(true)}
+              className="cursor-pointer truncate text-left text-sm text-paper/75 underline-offset-2 hover:text-paper hover:underline"
+              title="Change password"
+            >
+              {user.username}
+            </button>
+            <Button
+              variant="ghost"
+              size="sm"
+              type="button"
+              onClick={logout}
+              className="justify-start text-paper/75 hover:bg-paper/10 hover:text-paper"
+            >
+              <LogOutIcon className="size-4" />
+              Log out
+            </Button>
+          </div>
+        ) : null}
+      </aside>
+
+      <header className="sticky top-0 z-20 flex items-center gap-2 border-b border-paper/15 bg-ink/40 px-4 py-2 backdrop-blur-xl md:hidden">
+        <Link href="/" aria-label="Home" className="text-lemon">
+          <MusicIcon className="size-5" />
+        </Link>
+        <nav
+          className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto"
+          aria-label="Main"
+        >
+          {items.map((item) => {
+            const isActive = item.active(pathname);
+            return (
+              <Link
+                key={item.href}
+                href={item.href}
+                aria-current={isActive ? "page" : undefined}
+                className={`shrink-0 rounded-full px-3 py-1.5 text-xs font-semibold transition-colors ${
+                  isActive
+                    ? "bg-lemon text-ink"
+                    : "text-paper/75 hover:bg-paper/10 hover:text-paper"
+                }`}
               >
-                {user.username}
-              </button>
-              <Button
-                variant="ghost"
-                size="sm"
-                type="button"
-                onClick={logout}
-                className="text-paper/75 hover:bg-paper/10 hover:text-paper"
-              >
-                Log out
-              </Button>
-            </div>
-          ) : null}
-        </div>
+                {item.label}
+              </Link>
+            );
+          })}
+        </nav>
+        {user ? (
+          <div className="flex shrink-0 items-center gap-1">
+            <button
+              type="button"
+              onClick={() => setPasswordOpen(true)}
+              className="cursor-pointer max-w-[90px] truncate text-xs text-paper/75 hover:text-paper"
+              title={user.username}
+            >
+              {user.username}
+            </button>
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              type="button"
+              onClick={logout}
+              aria-label="Log out"
+              className="text-paper/75 hover:bg-paper/10 hover:text-paper"
+            >
+              <LogOutIcon className="size-4" />
+            </Button>
+          </div>
+        ) : null}
       </header>
 
       <Dialog

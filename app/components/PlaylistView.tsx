@@ -7,6 +7,7 @@ import { Loader2Icon, Share2Icon, Trash2Icon } from "lucide-react";
 import AddTrackButton from "./AddTrackButton";
 import ConfirmDialog from "./ConfirmDialog";
 import DownloadButton from "./DownloadButton";
+import { usePlayer } from "./Player";
 import PlaylistSharing from "./PlaylistSharing";
 import SaveToDeviceButton from "./SaveToDeviceButton";
 import SearchForm from "./SearchForm";
@@ -36,6 +37,7 @@ export default function PlaylistView({
 }: PlaylistViewProps) {
   const router = useRouter();
   const toast = useToast();
+  const { select, track: selectedTrack } = usePlayer();
   const [playlist, setPlaylist] = useState<PlaylistDetail | null>(null);
   const [addResults, setAddResults] = useState<MediaItem[]>([]);
   const [canManage, setCanManage] = useState(false);
@@ -220,7 +222,20 @@ export default function PlaylistView({
               {playlist.tracks.map((t) => (
                 <li
                   key={t.id}
-                  className="flex items-center gap-3.5 rounded-2xl bg-ink px-3.5 py-2.5 shadow-[0_20px_50px_rgba(5,8,60,0.35)] transition hover:bg-[#121848]"
+                  onClick={() =>
+                    select({
+                      title: t.title,
+                      artist: t.artist,
+                      artwork: t.artwork,
+                      url: t.url,
+                    })
+                  }
+                  className={`flex cursor-pointer items-center gap-3.5 rounded-2xl bg-ink px-3.5 py-2.5 shadow-[0_20px_50px_rgba(5,8,60,0.35)] transition hover:bg-[#121848] ${
+                    selectedTrack?.title === t.title &&
+                    selectedTrack?.artist === t.artist
+                      ? "ring-1 ring-lemon"
+                      : ""
+                  }`}
                 >
                   {t.artwork ? (
                     <img
