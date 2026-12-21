@@ -10,7 +10,8 @@
     "typecheck": "tsc --noEmit",
     "seed-admin": "node scripts/seed-admin.ts",
     "format": "prettier --check .",
-    "format:fix": "prettier --write ."
+    "format:fix": "prettier --write .",
+    "format:check": "prettier --check ."
   },
   "dependencies": {
     "class-variance-authority": "^0.7.1",
