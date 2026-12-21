@@ -5,81 +5,37 @@ import { Loader2Icon } from "lucide-react";
 import DownloadButton from "./DownloadButton";
 import SaveToDeviceButton from "./SaveToDeviceButton";
 import SearchForm from "./SearchForm";
-import ViewToggle from "./ViewToggle";
 import type { MediaItem, SearchResults } from "../../lib/types";
 
-const STORAGE_KEY = "home-view";
-
-function MediaList({
-  items,
-  kind,
-  view,
-}: {
-  items: MediaItem[];
-  kind: string;
-  view: "list" | "grid";
-}) {
+function MediaList({ items, kind }: { items: MediaItem[]; kind: string }) {
   if (!items.length) return null;
-  if (view === "grid") {
-    return (
-      <ul className="grid list-none grid-cols-[repeat(auto-fill,minmax(150px,1fr))] gap-3 p-0">
-        {items.map((item) => (
-          <li
-            key={`${kind}-${item.id}`}
-            className="grid gap-1.5 rounded-2xl bg-ink p-2.5 shadow-[0_20px_50px_rgba(5,8,60,0.35)] transition hover:-translate-y-0.5 hover:bg-[#121848]"
-          >
-            {item.artwork ? (
-              <img
-                src={item.artwork}
-                alt=""
-                loading="lazy"
-                className="block aspect-square w-full rounded-[10px] bg-blue-deep object-cover"
-              />
-            ) : (
-              <div
-                aria-hidden="true"
-                className="block aspect-square w-full rounded-[10px] bg-blue-deep"
-              />
-            )}
-            <strong className="truncate text-[0.92rem] font-semibold">
-              {item.title}
-            </strong>
-            <small className="truncate text-xs text-paper/65">
-              {[item.artist, item.album].filter(Boolean).join(" · ")}
-            </small>
-            <div className="mt-1 flex items-center gap-2">
-              {kind === "song" ? (
-                <SaveToDeviceButton title={item.title} artist={item.artist} />
-              ) : null}
-              <DownloadButton url={item.url} />
-            </div>
-          </li>
-        ))}
-      </ul>
-    );
-  }
   return (
-    <ul className="grid list-none gap-2.5 p-0">
+    <ul className="grid list-none grid-cols-[repeat(auto-fill,minmax(150px,1fr))] gap-3 p-0">
       {items.map((item) => (
         <li
           key={`${kind}-${item.id}`}
-          className="flex items-center gap-3.5 rounded-2xl bg-ink px-3.5 py-2.5 shadow-[0_20px_50px_rgba(5,8,60,0.35)] transition hover:bg-[#121848]"
+          className="grid gap-1.5 rounded-2xl bg-ink p-2.5 shadow-[0_20px_50px_rgba(5,8,60,0.35)] transition hover:-translate-y-0.5 hover:bg-[#121848]"
         >
           {item.artwork ? (
             <img
               src={item.artwork}
               alt=""
               loading="lazy"
-              className="size-[52px] shrink-0 rounded-lg object-cover"
+              className="block aspect-square w-full rounded-[10px] bg-blue-deep object-cover"
             />
-          ) : null}
-          <div className="grid min-w-0 flex-1">
-            <strong className="truncate font-semibold">{item.title}</strong>
-            <small className="text-[0.88rem] text-paper/65">
-              {[item.artist, item.album].filter(Boolean).join(" · ")}
-            </small>
-          </div>
-          <div className="flex items-center gap-2">
+          ) : (
+            <div
+              aria-hidden="true"
+              className="block aspect-square w-full rounded-[10px] bg-blue-deep"
+            />
+          )}
+          <strong className="truncate text-[0.92rem] font-semibold">
+            {item.title}
+          </strong>
+          <small className="truncate text-xs text-paper/65">
+            {[item.artist, item.album].filter(Boolean).join(" · ")}
+          </small>
+          <div className="mt-1 flex items-center gap-2">
             {kind === "song" ? (
               <SaveToDeviceButton title={item.title} artist={item.artist} />
             ) : null}
@@ -95,14 +51,10 @@ function Section({
   title,
   items,
   kind,
-  view,
-  toggle,
 }: {
   title: string;
   items: MediaItem[];
   kind: string;
-  view: "list" | "grid";
-  toggle?: React.ReactNode;
 }) {
   if (!items.length) return null;
   return (
@@ -110,8 +62,7 @@ function Section({
       <h2 className="mb-2.5 mt-7 font-display text-lg font-bold text-lemon">
         {title}
       </h2>
-      {toggle}
-      <MediaList items={items} kind={kind} view={view} />
+      <MediaList items={items} kind={kind} />
     </>
   );
 }
@@ -122,25 +73,6 @@ export default function SearchPage({ q }: { q: string }) {
   const [albums, setAlbums] = useState<MediaItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
-  const [view, setView] = useState<"list" | "grid">("list");
-
-  useEffect(() => {
-    try {
-      const saved = localStorage.getItem(STORAGE_KEY);
-      if (saved === "grid" || saved === "list") setView(saved);
-    } catch {
-      // Storage unavailable; keep the default view.
-    }
-  }, []);
-
-  function chooseView(next: "list" | "grid") {
-    setView(next);
-    try {
-      localStorage.setItem(STORAGE_KEY, next);
-    } catch {
-      // Storage unavailable; ignore.
-    }
-  }
 
   useEffect(() => {
     let cancelled = false;
@@ -195,7 +127,7 @@ export default function SearchPage({ q }: { q: string }) {
         action="/"
         param="q"
         defaultValue={q}
-        placeholder="Songs and albums"
+        placeholder="Search songs and albums"
         label="Search Apple Music"
         autoFocus
         busy={loading}
@@ -219,30 +151,14 @@ export default function SearchPage({ q }: { q: string }) {
           <p className="text-paper/65">No results.</p>
         ) : (
           <>
-            <Section
-              title="Songs"
-              items={results.songs}
-              kind="song"
-              view={view}
-              toggle={
-                <ViewToggle value={view} onChange={chooseView} label="Home view" />
-              }
-            />
-            <Section title="Albums" items={results.albums} kind="album" view={view} />
+            <Section title="Songs" items={results.songs} kind="song" />
+            <Section title="Albums" items={results.albums} kind="album" />
           </>
         )
       ) : hasContent ? (
         <>
-          <Section
-            title="Recommended"
-            items={recommended}
-            kind="song"
-            view={view}
-            toggle={
-              <ViewToggle value={view} onChange={chooseView} label="Home view" />
-            }
-          />
-          <Section title="Albums" items={albums} kind="album" view={view} />
+          <Section title="Recommended" items={recommended} kind="song" />
+          <Section title="Albums" items={albums} kind="album" />
         </>
       ) : (
         <p className="text-paper/65">Search for songs or albums.</p>

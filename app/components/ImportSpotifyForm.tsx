@@ -12,11 +12,15 @@ import type { LibraryPlaylist } from "../../lib/types";
 interface ImportSpotifyFormProps {
   playlists?: LibraryPlaylist[];
   disabled?: boolean;
+  onCancel?: () => void;
+  onDone?: () => void;
 }
 
 export default function ImportSpotifyForm({
   playlists = [],
   disabled = false,
+  onCancel,
+  onDone,
 }: ImportSpotifyFormProps) {
   const router = useRouter();
   const toast = useToast();
@@ -59,6 +63,7 @@ export default function ImportSpotifyForm({
         (data.added || 0) > 0 ? "success" : "error",
       );
       setUrl("");
+      onDone?.();
       if (data.playlistId) {
         router.push(`/playlists/${encodeURIComponent(data.playlistId)}`);
       }
@@ -70,10 +75,7 @@ export default function ImportSpotifyForm({
   }
 
   return (
-    <form
-      className="flex flex-wrap gap-2.5 [&_input]:max-w-[280px]"
-      onSubmit={onSubmit}
-    >
+    <form className="grid gap-2.5" onSubmit={onSubmit}>
       <Input
         type="text"
         name="url"
@@ -89,15 +91,28 @@ export default function ImportSpotifyForm({
         options={options}
         disabled={locked}
         aria-label="Target playlist"
+        className="max-w-none"
       />
-      <Button type="submit" disabled={locked} className="h-11">
-        {busy ? (
-          <Loader2Icon className="size-4 animate-spin" />
-        ) : (
-          <UploadIcon className="size-4" />
-        )}
-        {busy ? "Importing" : "Import from Spotify"}
-      </Button>
+      <div className="mt-1 flex justify-end gap-2">
+        {onCancel ? (
+          <Button
+            variant="outline"
+            type="button"
+            onClick={onCancel}
+            disabled={busy}
+          >
+            Cancel
+          </Button>
+        ) : null}
+        <Button type="submit" disabled={locked}>
+          {busy ? (
+            <Loader2Icon className="size-4 animate-spin" />
+          ) : (
+            <UploadIcon className="size-4" />
+          )}
+          {busy ? "Importing" : "Import from Spotify"}
+        </Button>
+      </div>
     </form>
   );
 }

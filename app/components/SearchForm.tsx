@@ -1,10 +1,10 @@
 "use client";
 
-import { useEffect, useState, useTransition, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { Loader2Icon, SearchIcon } from "lucide-react";
+import { useDebouncedValue } from "../hooks/useDebouncedValue";
 import Input from "./Input";
-import { Button } from "./ui/button";
 
 interface SearchFormProps {
   action?: string;
@@ -15,6 +15,7 @@ interface SearchFormProps {
   id?: string;
   autoFocus?: boolean;
   busy?: boolean;
+  delay?: number;
 }
 
 export default function SearchForm({
@@ -26,31 +27,37 @@ export default function SearchForm({
   id = "q",
   autoFocus = false,
   busy = false,
+  delay = 350,
 }: SearchFormProps) {
   const router = useRouter();
   const [value, setValue] = useState(defaultValue);
-  const [isPending, startTransition] = useTransition();
+  const debounced = useDebouncedValue(value.trim(), delay);
+  const lastPushed = useRef(defaultValue.trim());
 
   useEffect(() => {
     setValue(defaultValue);
+    lastPushed.current = defaultValue.trim();
   }, [defaultValue]);
 
-  const isBusy = isPending || busy;
+  useEffect(() => {
+    if (debounced === lastPushed.current) return;
+    lastPushed.current = debounced;
+    const url = debounced
+      ? `${action}?${param}=${encodeURIComponent(debounced)}`
+      : action;
+    router.replace(url, { scroll: false });
+  }, [debounced, action, param, router]);
 
   function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const term = value.trim();
-    if (!term || isBusy) return;
-    startTransition(() => {
-      router.push(`${action}?${param}=${encodeURIComponent(term)}`);
-    });
   }
 
   return (
-    <form className="flex gap-2.5" role="search" onSubmit={onSubmit}>
+    <form className="relative" role="search" onSubmit={onSubmit}>
       <label className="sr-only" htmlFor={id}>
         {label}
       </label>
+      <SearchIcon className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-paper/50" />
       <Input
         id={id}
         name={param}
@@ -58,18 +65,12 @@ export default function SearchForm({
         value={value}
         onChange={(event) => setValue(event.target.value)}
         placeholder={placeholder}
-        required
         autoFocus={autoFocus}
-        disabled={isBusy}
+        className="pr-10 pl-10"
       />
-      <Button type="submit" disabled={isBusy} className="h-11 px-5 text-base">
-        {isBusy ? (
-          <Loader2Icon className="size-4 animate-spin" />
-        ) : (
-          <SearchIcon className="size-4" />
-        )}
-        {isBusy ? "Searching" : "Search"}
-      </Button>
+      {busy ? (
+        <Loader2Icon className="absolute top-1/2 right-3.5 size-4 -translate-y-1/2 animate-spin text-lemon" />
+      ) : null}
     </form>
   );
 }

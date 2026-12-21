@@ -9,10 +9,14 @@ import { Button } from "./ui/button";
 
 interface CreatePlaylistFormProps {
   disabled?: boolean;
+  onCancel?: () => void;
+  onDone?: () => void;
 }
 
 export default function CreatePlaylistForm({
   disabled = false,
+  onCancel,
+  onDone,
 }: CreatePlaylistFormProps) {
   const router = useRouter();
   const toast = useToast();
@@ -38,6 +42,7 @@ export default function CreatePlaylistForm({
       toast(`Playlist "${trimmed}" created`, "success");
       setName("");
       setDescription("");
+      onDone?.();
       if (data.id) {
         router.push(`/playlists/${encodeURIComponent(data.id)}`);
       } else {
@@ -51,10 +56,7 @@ export default function CreatePlaylistForm({
   }
 
   return (
-    <form
-      className="flex flex-wrap gap-2.5 [&_input]:max-w-[280px]"
-      onSubmit={onSubmit}
-    >
+    <form className="grid gap-2.5" onSubmit={onSubmit}>
       <Input
         name="name"
         type="text"
@@ -72,14 +74,26 @@ export default function CreatePlaylistForm({
         onChange={(event) => setDescription(event.target.value)}
         disabled={locked}
       />
-      <Button type="submit" disabled={locked} className="h-11">
-        {busy ? (
-          <Loader2Icon className="size-4 animate-spin" />
-        ) : (
-          <PlusIcon className="size-4" />
-        )}
-        {busy ? "Creating" : "Create playlist"}
-      </Button>
+      <div className="mt-1 flex justify-end gap-2">
+        {onCancel ? (
+          <Button
+            variant="outline"
+            type="button"
+            onClick={onCancel}
+            disabled={busy}
+          >
+            Cancel
+          </Button>
+        ) : null}
+        <Button type="submit" disabled={locked}>
+          {busy ? (
+            <Loader2Icon className="size-4 animate-spin" />
+          ) : (
+            <PlusIcon className="size-4" />
+          )}
+          {busy ? "Creating" : "Create playlist"}
+        </Button>
+      </div>
     </form>
   );
 }
