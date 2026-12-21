@@ -14,6 +14,14 @@ import {
   DialogHeader,
   DialogTitle,
 } from "./ui/dialog";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "./ui/table";
 
 interface UserRow {
   id: string;
@@ -202,58 +210,93 @@ export default function AdminUsersPage() {
           <span>Loading…</span>
         </div>
       ) : (
-        <ul className="grid list-none gap-2.5 p-0">
-          {users.map((u) => (
-            <li
-              key={u.id}
-              className="flex items-center gap-3.5 rounded-2xl bg-ink px-3.5 py-2.5 shadow-[0_20px_50px_rgba(5,8,60,0.35)] transition hover:bg-paper/[0.05]"
-            >
-              <div className="grid min-w-0 flex-1">
-                <strong className="truncate font-semibold">{u.username}</strong>
-                <small className="text-[0.88rem] text-paper/65">
-                  {u.role === "admin" ? "Admin · managed via .env" : "User"} ·{" "}
-                  {u.disabled ? "disabled" : "active"}
-                </small>
-              </div>
-              {u.role === "admin" ? (
-                <span className="inline-flex items-center gap-1.5 rounded-full bg-lemon/15 px-2.5 py-1 text-xs font-semibold text-lemon">
-                  <ShieldIcon className="size-3.5" />
-                  Admin
-                </span>
-              ) : (
-                <div className="flex flex-wrap items-center gap-2">
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    type="button"
-                    onClick={() => {
-                      setResetTarget(u);
-                      setResetPassword("");
-                    }}
-                  >
-                    Reset password
-                  </Button>
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    type="button"
-                    onClick={() => updateUser(u.id, { disabled: !u.disabled })}
-                  >
-                    {u.disabled ? "Enable" : "Disable"}
-                  </Button>
-                  <Button
-                    variant="destructive"
-                    size="sm"
-                    type="button"
-                    onClick={() => setPendingDelete(u)}
-                  >
-                    Delete
-                  </Button>
-                </div>
-              )}
-            </li>
-          ))}
-        </ul>
+        <div className="overflow-hidden rounded-2xl border border-paper/10 bg-ink/60">
+          <Table className="table-fixed">
+            <TableHeader>
+              <TableRow className="border-paper/10 hover:bg-transparent">
+                <TableHead className="h-10 px-4 text-[0.65rem] font-semibold tracking-[0.16em] text-paper/40 uppercase">
+                  User
+                </TableHead>
+                <TableHead className="h-10 w-[320px] px-4 text-right text-[0.65rem] font-semibold tracking-[0.16em] text-paper/40 uppercase max-sm:w-[150px]">
+                  Actions
+                </TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {users.map((u) => (
+                <TableRow
+                  key={u.id}
+                  className="border-paper/[0.06] hover:bg-paper/[0.05]"
+                >
+                  <TableCell className="px-4 py-2.5">
+                    <div className="flex min-w-0 items-center gap-3">
+                      <div
+                        className={`grid size-9 shrink-0 place-items-center rounded-full text-xs font-bold ${
+                          u.role === "admin"
+                            ? "bg-lemon/20 text-lemon"
+                            : "bg-blue-deep text-paper/80"
+                        }`}
+                      >
+                        {u.username.slice(0, 1).toUpperCase()}
+                      </div>
+                      <div className="grid min-w-0">
+                        <strong className="truncate text-sm font-semibold">
+                          {u.username}
+                        </strong>
+                        <small className="truncate text-xs text-paper/55">
+                          {u.role === "admin"
+                            ? "Admin · managed via .env"
+                            : "User"}{" "}
+                          · {u.disabled ? "disabled" : "active"}
+                        </small>
+                      </div>
+                    </div>
+                  </TableCell>
+                  <TableCell className="w-[320px] px-4 py-2.5 text-right whitespace-normal max-sm:w-[150px]">
+                    {u.role === "admin" ? (
+                      <span className="inline-flex items-center gap-1.5 rounded-full bg-lemon/15 px-2.5 py-1 text-xs font-semibold text-lemon">
+                        <ShieldIcon className="size-3.5" />
+                        Admin
+                      </span>
+                    ) : (
+                      <div className="flex flex-wrap items-center justify-end gap-2">
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          type="button"
+                          onClick={() => {
+                            setResetTarget(u);
+                            setResetPassword("");
+                          }}
+                        >
+                          Reset password
+                        </Button>
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          type="button"
+                          onClick={() =>
+                            updateUser(u.id, { disabled: !u.disabled })
+                          }
+                        >
+                          {u.disabled ? "Enable" : "Disable"}
+                        </Button>
+                        <Button
+                          variant="destructive"
+                          size="sm"
+                          type="button"
+                          onClick={() => setPendingDelete(u)}
+                        >
+                          Delete
+                        </Button>
+                      </div>
+                    )}
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </div>
       )}
 
       <Dialog

@@ -4,6 +4,14 @@ import { useCallback, useEffect, useState } from "react";
 import { Loader2Icon, RefreshCwIcon } from "lucide-react";
 import SaveToDeviceButton from "./SaveToDeviceButton";
 import { Button } from "./ui/button";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "./ui/table";
 
 interface DownloadRow {
   jobId: string;
@@ -71,62 +79,107 @@ export default function DownloadsPage() {
         </Button>
       </div>
       {error ? (
-        <p className="mt-4 rounded-xl border border-red-400/40 bg-red-400/15 px-4 py-3.5 break-words">
+        <p className="mt-4 rounded-xl border border-red-400/30 bg-red-400/10 px-4 py-3.5 text-sm break-words">
           {error}
         </p>
       ) : loading ? (
         <div
-          className="flex min-h-[30vh] flex-col items-center justify-center gap-3 py-6 text-[0.95rem] text-paper/75"
+          className="flex min-h-[30vh] flex-col items-center justify-center gap-3 py-6 text-[0.95rem] text-paper/70"
           role="status"
           aria-live="polite"
         >
           <Loader2Icon className="size-8 animate-spin text-lemon" />
           <span>Loading…</span>
         </div>
-      ) : downloads.length === 0 ? (
-        <p className="mt-4 text-paper/65">No downloads yet.</p>
       ) : (
-        <ul className="mt-4 grid list-none gap-2.5 p-0">
-          {downloads.map((d) => (
-            <li
-              key={d.jobId}
-              className="flex flex-wrap items-center gap-3.5 rounded-2xl bg-ink px-3.5 py-2.5 shadow-[0_20px_50px_rgba(5,8,60,0.35)]"
-            >
-              <div className="grid min-w-0 flex-1">
-                <strong className="truncate font-semibold">
-                  {d.title || d.url}
-                </strong>
-                <small className="text-[0.88rem] text-paper/65">
-                  {[
-                    d.artist,
-                    d.ownerUsername,
-                    new Date(d.createdAt).toLocaleString(),
-                  ]
-                    .filter(Boolean)
-                    .join(" · ")}
-                </small>
-                <small
-                  className={
-                    d.done
-                      ? d.ok
-                        ? "text-lemon"
-                        : "text-red-300"
-                      : "text-paper/65"
-                  }
-                >
-                  {d.done
-                    ? d.ok
-                      ? d.message || "Done"
-                      : d.message || "Failed"
-                    : `${d.state} ${d.progress}%`}
-                </small>
-              </div>
-              {d.ok && d.kind === "song" && d.title && d.artist ? (
-                <SaveToDeviceButton title={d.title} artist={d.artist} />
-              ) : null}
-            </li>
-          ))}
-        </ul>
+        <div className="mt-4 overflow-hidden rounded-2xl border border-paper/10 bg-ink/60">
+          <Table className="table-fixed">
+            <TableHeader>
+              <TableRow className="border-paper/10 hover:bg-transparent">
+                <TableHead className="h-10 w-12 px-4 text-right text-[0.65rem] font-semibold tracking-[0.16em] text-paper/40 uppercase">
+                  #
+                </TableHead>
+                <TableHead className="h-10 px-2 text-[0.65rem] font-semibold tracking-[0.16em] text-paper/40 uppercase">
+                  Track
+                </TableHead>
+                <TableHead className="h-10 w-56 px-4 text-[0.65rem] font-semibold tracking-[0.16em] text-paper/40 uppercase max-sm:w-40">
+                  Status
+                </TableHead>
+                <TableHead className="h-10 w-24 px-4 text-right text-[0.65rem] font-semibold tracking-[0.16em] text-paper/40 uppercase">
+                  Save
+                </TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {downloads.length === 0 ? (
+                <TableRow className="hover:bg-transparent">
+                  <TableCell
+                    colSpan={4}
+                    className="h-24 text-center text-sm text-paper/50"
+                  >
+                    No downloads yet.
+                  </TableCell>
+                </TableRow>
+              ) : (
+                downloads.map((d, index) => (
+                  <TableRow
+                    key={d.jobId}
+                    className="border-paper/[0.06] hover:bg-paper/[0.05]"
+                  >
+                    <TableCell className="w-12 px-4 py-2.5 text-right text-sm tabular-nums text-paper/40">
+                      {index + 1}
+                    </TableCell>
+                    <TableCell className="px-2 py-2.5">
+                      <div className="grid min-w-0">
+                        <strong className="truncate text-sm font-semibold">
+                          {d.title || d.url}
+                        </strong>
+                        <small className="truncate text-xs text-paper/55">
+                          {[
+                            d.artist,
+                            d.ownerUsername,
+                            new Date(d.createdAt).toLocaleString(),
+                          ]
+                            .filter(Boolean)
+                            .join(" · ")}
+                        </small>
+                      </div>
+                    </TableCell>
+                    <TableCell className="w-56 px-4 py-2.5 text-sm whitespace-normal max-sm:w-40">
+                      <span
+                        className={
+                          d.done
+                            ? d.ok
+                              ? "text-lemon"
+                              : "text-red-300"
+                            : "text-paper/60"
+                        }
+                      >
+                        {d.done
+                          ? d.ok
+                            ? d.message || "Done"
+                            : d.message || "Failed"
+                          : `${d.state} ${d.progress}%`}
+                      </span>
+                    </TableCell>
+                    <TableCell className="w-24 px-4 py-2.5 text-right">
+                      {d.ok && d.kind === "song" && d.title && d.artist ? (
+                        <div className="flex justify-end">
+                          <SaveToDeviceButton
+                            title={d.title}
+                            artist={d.artist}
+                          />
+                        </div>
+                      ) : (
+                        <span className="text-xs text-paper/30">—</span>
+                      )}
+                    </TableCell>
+                  </TableRow>
+                ))
+              )}
+            </TableBody>
+          </Table>
+        </div>
       )}
     </>
   );
