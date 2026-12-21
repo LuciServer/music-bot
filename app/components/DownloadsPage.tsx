@@ -92,7 +92,7 @@ export default function DownloadsPage() {
           <span>Loading…</span>
         </div>
       ) : (
-        <div className="mt-4 overflow-hidden rounded-2xl border border-paper/10 bg-ink/60">
+        <div className="mt-4 max-w-3xl overflow-hidden rounded-2xl border border-paper/10 bg-ink/60">
           <Table className="table-fixed">
             <TableHeader>
               <TableRow className="border-paper/10 hover:bg-transparent">

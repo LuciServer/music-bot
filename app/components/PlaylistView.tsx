@@ -255,7 +255,7 @@ export default function PlaylistView({
             {playlist.tracks.length === 0 ? (
               <p className="text-paper/60">Empty playlist.</p>
             ) : (
-              <div className="overflow-hidden rounded-2xl border border-paper/10 bg-ink/60">
+              <div className="max-w-3xl overflow-hidden rounded-2xl border border-paper/10 bg-ink/60">
                 <Table className="table-fixed">
                   <TableHeader>
                     <TableRow className="border-paper/10 hover:bg-transparent">
