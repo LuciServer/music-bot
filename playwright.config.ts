@@ -30,6 +30,9 @@ export default defineConfig({
     reuseExistingServer: false,
     timeout: 180_000,
     env: {
+      ...(process.env.MONGODB_URI
+        ? { MONGODB_URI: process.env.MONGODB_URI }
+        : {}),
       MONGODB_DB: E2E_DB,
       E2E_DB,
       ADMIN_USERNAME: E2E_ADMIN.username,

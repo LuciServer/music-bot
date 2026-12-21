@@ -37,7 +37,7 @@ jobs:
         run: uv run mypy
 
       - name: Pytest
-        run: uv run pytest -q
+        run: uv run pytest -q --cov=main --cov-fail-under=60 --cov-report=term-missing
 
   frontend:
     name: frontend
@@ -59,11 +59,49 @@ jobs:
       - name: Typecheck
         run: npm run typecheck
 
-      - name: Tests
-        run: npm test
+      - name: Tests with coverage
+        run: npm run test:coverage
 
       - name: Format check
         run: npm run format:check
 
       - name: Build
         run: npm run build
+
+  playwright:
+    name: playwright
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      mongo:
+        image: mongo:7
+        ports:
+          - 27017:27017
+    env:
+      NEXT_TELEMETRY_DISABLED: '1'
+      MONGODB_URI: mongodb://127.0.0.1:27017
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Install Playwright Chromium
+        run: npx playwright install --with-deps chromium
+
+      - name: Run E2E tests
+        run: npm run test:e2e
+
+      - name: Upload Playwright report
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-test-results
+          path: test-results/
+          retention-days: 7

@@ -8,7 +8,9 @@ import {
 import {
   canAccessPlaylist,
   canManagePlaylist,
+  getPlaylistAccess,
   removePlaylistOwner,
+  resolveUsernames,
 } from '@/lib/ownership';
 
 const noStore = { headers: { 'Cache-Control': 'no-store' } };
@@ -32,6 +34,22 @@ export async function GET(
     const refresh = query.get('refresh') === '1';
     const canManage = await canManagePlaylist(user, id);
     const playlist = await getLibraryPlaylist(id, { refresh });
+    if (user.role === 'admin') {
+      const access = await getPlaylistAccess(id);
+      if (access) {
+        const names = await resolveUsernames([
+          access.ownerId,
+          ...access.sharedWith,
+        ]);
+        playlist.owner = names.get(access.ownerId) ?? null;
+        playlist.sharedWith = access.sharedWith.map(
+          uid => names.get(uid) ?? uid
+        );
+      } else {
+        playlist.owner = null;
+        playlist.sharedWith = [];
+      }
+    }
     const addResults = add && canManage ? (await searchCatalog(add)).songs : [];
     return NextResponse.json({ playlist, addResults, canManage }, noStore);
   } catch (err) {

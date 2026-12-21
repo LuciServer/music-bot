@@ -1,3 +1,4 @@
+import { ObjectId } from 'mongodb';
 import type { AppUser } from '@/lib/auth';
 import { getDb } from '@/lib/db';
 
@@ -90,6 +91,19 @@ export async function setPlaylistAccess(
   }
   const doc = await collection.findOne({ applePlaylistId });
   return doc?.sharedWith || [];
+}
+
+export async function resolveUsernames(
+  ids: string[]
+): Promise<Map<string, string>> {
+  const valid = [...new Set(ids)].filter(id => ObjectId.isValid(id));
+  if (!valid.length) return new Map();
+  const db = await getDb();
+  const users = await db
+    .collection('users')
+    .find({ _id: { $in: valid.map(id => new ObjectId(id)) } })
+    .toArray();
+  return new Map(users.map(u => [u._id.toString(), u.username as string]));
 }
 
 export async function removePlaylistOwner(

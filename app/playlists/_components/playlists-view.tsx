@@ -37,6 +37,10 @@ export default function PlaylistsView({
             </strong>
             <small className='block truncate text-[0.82rem] text-paper/55'>
               {p.trackCount != null ? `${p.trackCount} tracks` : 'Playlist'}
+              {p.owner ? ` · by ${p.owner}` : ''}
+              {p.sharedWith?.length
+                ? ` · shared with ${p.sharedWith.join(', ')}`
+                : ''}
             </small>
           </Link>
         </li>

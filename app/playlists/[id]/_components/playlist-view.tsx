@@ -135,6 +135,14 @@ export default function PlaylistView({
                 ← Playlists
               </Link>
               {playlist ? <span>{playlist.tracks.length} tracks</span> : null}
+              {isAdmin && playlist ? (
+                <span title='Owner'>
+                  Owner: {playlist.owner || 'Unassigned'}
+                  {playlist.sharedWith?.length
+                    ? ` · Shared with ${playlist.sharedWith.join(', ')}`
+                    : ''}
+                </span>
+              ) : null}
             </div>
           </div>
           {playlist && canManage ? (

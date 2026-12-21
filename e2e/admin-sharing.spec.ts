@@ -49,6 +49,60 @@ test.describe('admin sharing and management', () => {
     expect((await after.json()).sharedWith.length).toBe(0);
   });
 
+  test('admin sees playlist owner and shared users', async ({ page }) => {
+    await loginAs(page, 'e2e-admin', 'e2e-admin-pass');
+    // Stub library with ownership info as the admin API returns it.
+    await page.route('**/api/library**', route =>
+      route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          playlists: [
+            {
+              ...PLAYLISTS.adminPrivate,
+              owner: 'e2e-admin',
+              sharedWith: ['e2e-member'],
+            },
+            { ...PLAYLISTS.memberOwned, owner: 'e2e-member', sharedWith: [] },
+          ],
+          songs: [],
+          albums: [],
+        }),
+      })
+    );
+    await page.goto('/playlists');
+    const card = page.locator('li', { hasText: 'Admin Private' });
+    await expect(card).toContainText('by e2e-admin');
+    await expect(card).toContainText('shared with e2e-member');
+    const own = page.locator('li', { hasText: 'Member Owned' });
+    await expect(own).toContainText('by e2e-member');
+
+    // Playlist header shows owner + shared users for admin (stubbed detail).
+    await page.route('**/api/playlists/p-admin', route =>
+      route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          playlist: {
+            id: 'p-admin',
+            title: 'Admin Private',
+            description: '',
+            artwork: '',
+            tracks: [],
+            owner: 'e2e-admin',
+            sharedWith: ['e2e-member'],
+          },
+          addResults: [],
+          canManage: true,
+        }),
+      })
+    );
+    await page.goto('/playlists/p-admin');
+    await expect(
+      page.getByText('Owner: e2e-admin · Shared with e2e-member')
+    ).toBeVisible();
+  });
+
   test('admin can create a user, reset password, disable, and delete', async ({
     page,
   }) => {

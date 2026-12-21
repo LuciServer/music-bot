@@ -19,6 +19,8 @@ export interface LibraryPlaylist {
   title: string;
   trackCount: number | null;
   artwork: string;
+  owner?: string | null;
+  sharedWith?: string[];
 }
 
 export interface LibraryData {
@@ -49,6 +51,8 @@ export interface PlaylistDetail {
   description: string;
   artwork: string;
   tracks: PlaylistTrack[];
+  owner?: string | null;
+  sharedWith?: string[];
 }
 
 export interface SongDetail {
