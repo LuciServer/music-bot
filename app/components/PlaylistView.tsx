@@ -206,24 +206,29 @@ export default function PlaylistView({
                       key={s.id}
                       className="flex items-center gap-3.5 rounded-xl px-2 py-2 transition hover:bg-paper/[0.05]"
                     >
-                      <div className="size-11 shrink-0 overflow-hidden rounded-md bg-gradient-to-br from-blue-deep to-ink">
-                        {s.artwork ? (
-                          <img
-                            src={s.artwork}
-                            alt=""
-                            loading="lazy"
-                            className="size-full object-cover"
-                          />
-                        ) : null}
-                      </div>
-                      <div className="grid min-w-0 flex-1">
-                        <strong className="truncate text-sm font-semibold">
-                          {s.title}
-                        </strong>
-                        <small className="truncate text-xs text-paper/55">
-                          {s.artist}
-                        </small>
-                      </div>
+                      <Link
+                        href={`/songs/${encodeURIComponent(s.id)}`}
+                        className="flex min-w-0 flex-1 items-center gap-3.5 hover:underline"
+                      >
+                        <div className="size-11 shrink-0 overflow-hidden rounded-md bg-gradient-to-br from-blue-deep to-ink">
+                          {s.artwork ? (
+                            <img
+                              src={s.artwork}
+                              alt=""
+                              loading="lazy"
+                              className="size-full object-cover"
+                            />
+                          ) : null}
+                        </div>
+                        <div className="grid min-w-0 flex-1">
+                          <strong className="truncate text-sm font-semibold">
+                            {s.title}
+                          </strong>
+                          <small className="truncate text-xs text-paper/55">
+                            {s.artist}
+                          </small>
+                        </div>
+                      </Link>
                       <div className="flex min-w-0 shrink-0 items-center gap-1.5">
                         <SaveToDeviceButton
                           title={s.title}
@@ -280,26 +285,52 @@ export default function PlaylistView({
                           {index + 1}
                         </TableCell>
                         <TableCell className="px-2 py-2.5">
-                          <div className="flex min-w-0 items-center gap-3.5">
-                            <div className="size-11 shrink-0 overflow-hidden rounded-md bg-gradient-to-br from-blue-deep to-ink">
-                              {t.artwork ? (
-                                <img
-                                  src={t.artwork}
-                                  alt=""
-                                  loading="lazy"
-                                  className="size-full object-cover"
-                                />
-                              ) : null}
+                          {t.catalogId ? (
+                            <Link
+                              href={`/songs/${encodeURIComponent(t.catalogId)}`}
+                              className="flex min-w-0 items-center gap-3.5 hover:underline"
+                            >
+                              <div className="size-11 shrink-0 overflow-hidden rounded-md bg-gradient-to-br from-blue-deep to-ink">
+                                {t.artwork ? (
+                                  <img
+                                    src={t.artwork}
+                                    alt=""
+                                    loading="lazy"
+                                    className="size-full object-cover"
+                                  />
+                                ) : null}
+                              </div>
+                              <div className="grid min-w-0">
+                                <strong className="truncate text-sm font-semibold">
+                                  {t.title}
+                                </strong>
+                                <small className="truncate text-xs text-paper/55">
+                                  {t.artist}
+                                </small>
+                              </div>
+                            </Link>
+                          ) : (
+                            <div className="flex min-w-0 items-center gap-3.5">
+                              <div className="size-11 shrink-0 overflow-hidden rounded-md bg-gradient-to-br from-blue-deep to-ink">
+                                {t.artwork ? (
+                                  <img
+                                    src={t.artwork}
+                                    alt=""
+                                    loading="lazy"
+                                    className="size-full object-cover"
+                                  />
+                                ) : null}
+                              </div>
+                              <div className="grid min-w-0">
+                                <strong className="truncate text-sm font-semibold">
+                                  {t.title}
+                                </strong>
+                                <small className="truncate text-xs text-paper/55">
+                                  {t.artist}
+                                </small>
+                              </div>
                             </div>
-                            <div className="grid min-w-0">
-                              <strong className="truncate text-sm font-semibold">
-                                {t.title}
-                              </strong>
-                              <small className="truncate text-xs text-paper/55">
-                                {t.artist}
-                              </small>
-                            </div>
-                          </div>
+                          )}
                         </TableCell>
                         <TableCell className="w-28 px-4 py-2.5 text-right">
                           <div className="flex items-center justify-end gap-1.5 opacity-75 transition group-hover:opacity-100">

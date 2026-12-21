@@ -8,11 +8,14 @@ import {
 import { cacheDelete, invalidateCache, withCache } from "./cache";
 import { notify } from "./downloader";
 import type {
+  AlbumDetail,
+  AlbumTrack,
   LibraryData,
   MediaItem,
   PlaylistDetail,
   PlaylistTrack,
   SearchResults,
+  SongDetail,
 } from "./types";
 
 type Raw = Record<string, any>;
@@ -308,6 +311,7 @@ export async function getLibraryPlaylist(
           artist: ta.artistName || "",
           artwork: artworkUrl(ta),
           url,
+          catalogId: catalogId || null,
         };
       });
       return {
@@ -320,6 +324,68 @@ export async function getLibraryPlaylist(
     },
     refresh,
   );
+}
+
+export async function getCatalogSong(id: string): Promise<SongDetail> {
+  return withCache(`catalog-song:${id}`, CACHE_TTL_MS, async () => {
+    const data = await amp(
+      `/v1/catalog/${STOREFRONT}/songs/${encodeURIComponent(id)}`,
+      { params: { include: "albums" } },
+    );
+    const item: Raw | undefined = data.data?.[0];
+    if (!item) throw new Error("Song not found");
+    const a: Raw = item.attributes || {};
+    const albumRel: Raw | undefined = item.relationships?.albums?.data?.[0];
+    return {
+      id: item.id,
+      title: a.name || "Unknown",
+      artist: a.artistName || "",
+      album: a.albumName || albumRel?.attributes?.name || "",
+      albumId: albumRel?.id || null,
+      artwork: artworkUrl(a, 600),
+      url: a.url || null,
+      genre: (a.genreNames || [])[0] || "",
+      releaseDate: a.releaseDate || "",
+      durationMs: Number(a.durationInMillis || 0),
+    };
+  });
+}
+
+export async function getCatalogAlbum(id: string): Promise<AlbumDetail> {
+  return withCache(`catalog-album:${id}`, CACHE_TTL_MS, async () => {
+    const data = await amp(
+      `/v1/catalog/${STOREFRONT}/albums/${encodeURIComponent(id)}`,
+      { params: { include: "tracks", "limit[tracks]": 100 } },
+    );
+    const item: Raw | undefined = data.data?.[0];
+    if (!item) throw new Error("Album not found");
+    const a: Raw = item.attributes || {};
+    const tracks: AlbumTrack[] = (item.relationships?.tracks?.data || []).map(
+      (track: Raw) => {
+        const ta: Raw = track.attributes || {};
+        return {
+          id: track.id,
+          title: ta.name || "Unknown",
+          artist: ta.artistName || "",
+          artwork: artworkUrl(ta, 300),
+          url: ta.url || null,
+          durationMs: Number(ta.durationInMillis || 0),
+          trackNumber: Number(ta.trackNumber || 0),
+        };
+      },
+    );
+    return {
+      id: item.id,
+      title: a.name || "Album",
+      artist: a.artistName || "",
+      artwork: artworkUrl(a, 600),
+      url: a.url || null,
+      releaseDate: a.releaseDate || "",
+      genre: (a.genreNames || [])[0] || "",
+      trackCount: tracks.length,
+      tracks,
+    };
+  });
 }
 
 export async function createPlaylist(

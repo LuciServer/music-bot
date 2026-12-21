@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import { Loader2Icon } from "lucide-react";
 import DownloadButton from "./DownloadButton";
 import SaveToDeviceButton from "./SaveToDeviceButton";
@@ -17,24 +18,29 @@ function MediaList({ items, kind }: { items: MediaItem[]; kind: string }) {
           key={`${kind}-${item.id}`}
           className="group rounded-2xl bg-ink/50 p-4 transition hover:bg-ink"
         >
-          <div className="relative mb-4 overflow-hidden rounded-xl bg-gradient-to-br from-blue-deep to-ink shadow-lg shadow-black/40">
-            {item.artwork ? (
-              <img
-                src={item.artwork}
-                alt=""
-                loading="lazy"
-                className="block aspect-square w-full object-cover transition duration-300 group-hover:scale-[1.04]"
-              />
-            ) : (
-              <div className="aspect-square w-full" aria-hidden="true" />
-            )}
-          </div>
-          <strong className="block truncate text-base font-semibold">
-            {item.title}
-          </strong>
-          <small className="block truncate text-[0.82rem] text-paper/55">
-            {[item.artist, item.album].filter(Boolean).join(" · ")}
-          </small>
+          <Link
+            href={`/${kind === "song" ? "songs" : "albums"}/${encodeURIComponent(item.id)}`}
+            className="block text-paper no-underline"
+          >
+            <div className="relative mb-4 overflow-hidden rounded-xl bg-gradient-to-br from-blue-deep to-ink shadow-lg shadow-black/40">
+              {item.artwork ? (
+                <img
+                  src={item.artwork}
+                  alt=""
+                  loading="lazy"
+                  className="block aspect-square w-full object-cover transition duration-300 group-hover:scale-[1.04]"
+                />
+              ) : (
+                <div className="aspect-square w-full" aria-hidden="true" />
+              )}
+            </div>
+            <strong className="block truncate text-base font-semibold group-hover:underline">
+              {item.title}
+            </strong>
+            <small className="block truncate text-[0.82rem] text-paper/55">
+              {[item.artist, item.album].filter(Boolean).join(" · ")}
+            </small>
+          </Link>
           <div className="mt-4 flex min-w-0 flex-wrap items-center gap-2">
             {kind === "song" ? (
               <SaveToDeviceButton title={item.title} artist={item.artist} />

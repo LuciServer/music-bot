@@ -31,6 +31,7 @@ export interface PlaylistTrack {
   artist: string;
   artwork: string;
   url: string | null;
+  catalogId?: string | null;
 }
 
 export interface PlaylistDetail {
@@ -39,6 +40,41 @@ export interface PlaylistDetail {
   description: string;
   artwork: string;
   tracks: PlaylistTrack[];
+}
+
+export interface SongDetail {
+  id: string;
+  title: string;
+  artist: string;
+  album: string;
+  albumId: string | null;
+  artwork: string;
+  url: string | null;
+  genre: string;
+  releaseDate: string;
+  durationMs: number;
+}
+
+export interface AlbumTrack {
+  id: string;
+  title: string;
+  artist: string;
+  artwork: string;
+  url: string | null;
+  durationMs: number;
+  trackNumber: number;
+}
+
+export interface AlbumDetail {
+  id: string;
+  title: string;
+  artist: string;
+  artwork: string;
+  url: string | null;
+  releaseDate: string;
+  genre: string;
+  trackCount: number;
+  tracks: AlbumTrack[];
 }
 
 export interface DownloadJob {
