@@ -79,9 +79,6 @@ export default function PlaylistSharing({ playlistId }: { playlistId: string }) 
 
   return (
     <>
-      <h2 className="mb-2.5 mt-7 font-display text-lg font-bold text-lemon">
-        Share playlist
-      </h2>
       {loading ? (
         <div className="flex items-center gap-2 text-sm text-paper/65">
           <Loader2Icon className="size-4 animate-spin" /> Loading users…

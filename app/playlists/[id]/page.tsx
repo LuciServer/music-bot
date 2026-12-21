@@ -1,5 +1,6 @@
 import PlaylistView from "../../components/PlaylistView";
 import { requirePageUser } from "../../../lib/auth";
+import { getDb } from "../../../lib/db";
 
 export const dynamic = "force-dynamic";
 
@@ -15,11 +16,17 @@ export default async function Page({
   const query = await searchParams;
   const raw = query.add;
   const add = Array.isArray(raw) ? raw[0] : raw;
+  let canShare = false;
+  if (user.role === "admin") {
+    const db = await getDb();
+    canShare = (await db.collection("users").countDocuments({ role: { $ne: "admin" } })) > 0;
+  }
   return (
     <PlaylistView
       id={id}
       add={String(add || "").trim()}
       isAdmin={user.role === "admin"}
+      canShare={canShare}
     />
   );
 }
