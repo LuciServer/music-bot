@@ -21,7 +21,7 @@ const PageContainer = ({ children }: { children: ReactNode }) => {
       }
     >
       {showVinyl ? (
-        <VinylRecord className='pointer-events-none fixed top-6 right-6 z-0 w-[320px] opacity-70 blur-lg md:top-8 md:right-10 md:w-[440px] lg:w-[500px]' />
+        <VinylRecord className='pointer-events-none fixed -top-20 -right-20 z-0 w-[280px] opacity-35 blur-xl md:-top-28 md:-right-28 md:w-[400px] lg:w-[460px]' />
       ) : null}
       {children}
     </main>
