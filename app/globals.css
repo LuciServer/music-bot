@@ -66,6 +66,7 @@
 @layer base {
   body {
     @apply m-0 bg-blue font-body leading-normal text-paper antialiased;
+    overflow-wrap: anywhere;
   }
   input::placeholder {
     @apply text-paper/50;

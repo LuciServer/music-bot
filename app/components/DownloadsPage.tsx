@@ -168,10 +168,10 @@ export default function DownloadsPage() {
                           : `${d.state} ${d.progress}%`}
                       </span>
                     </TableCell>
-                    <TableCell className="w-[34%] px-2 py-2.5">
+                    <TableCell className="w-[34%] overflow-hidden px-2 py-2.5">
                       {d.outDir ? (
                         <span
-                          className="font-mono text-xs break-all text-paper/60"
+                          className="block max-w-full truncate font-mono text-xs text-paper/60"
                           title={d.outDir}
                         >
                           {d.outDir}

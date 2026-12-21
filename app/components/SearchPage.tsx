@@ -158,7 +158,7 @@ export default function SearchPage({ q }: { q: string }) {
 
   return (
     <div className="relative">
-      <VinylRecord className="pointer-events-none fixed -top-24 -right-24 z-0 w-[340px] opacity-50 md:-right-16 md:w-[500px] md:opacity-70 lg:w-[600px]" />
+      <VinylRecord className="pointer-events-none fixed top-[6vh] right-[-10%] z-0 w-[380px] opacity-50 blur-xl md:right-[1%] md:w-[560px] md:opacity-65 lg:w-[680px]" />
       <div className="relative z-10">
         <h1 className="mb-4 mt-2 font-display text-[clamp(2.2rem,6vw,3.6rem)] leading-[0.98] font-extrabold tracking-[-0.03em] [font-variation-settings:'wdth'_78]">
           Apple Music <span className="text-lemon">downloader</span>
