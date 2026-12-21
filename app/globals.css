@@ -73,6 +73,13 @@
   a:focus-visible {
     @apply outline-[3px] outline-offset-2 outline-lemon;
   }
+  button:not(:disabled),
+  [role="button"],
+  [role="combobox"],
+  [role="option"],
+  [role="menuitem"] {
+    cursor: pointer;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
