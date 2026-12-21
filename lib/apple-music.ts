@@ -403,15 +403,20 @@ export async function getLibraryPlaylist(
 
 export async function getCatalogSong(id: string): Promise<SongDetail> {
   return withCache(`catalog-song:${id}`, CACHE_TTL_MS, async () => {
-    const data = await catalogLookup("songs", id, { include: "albums" });
+    const data = await catalogLookup("songs", id, {
+      include: "albums,artists",
+    });
     const item: Raw | undefined = data.data?.[0];
     if (!item) throw new Error("Song not found");
     const a: Raw = item.attributes || {};
     const albumRel: Raw | undefined = item.relationships?.albums?.data?.[0];
+    const artistRel: Raw | undefined = item.relationships?.artists?.data?.[0];
     return {
       id: item.id,
       title: a.name || "Unknown",
       artist: a.artistName || "",
+      primaryArtist: artistRel?.attributes?.name || a.artistName || "",
+      albumArtist: a.albumArtistName || a.artistName || "",
       album: a.albumName || albumRel?.attributes?.name || "",
       albumId: albumRel?.id || albumIdFromUrl(a.url),
       artwork: artworkUrl(a, 600),
@@ -419,6 +424,15 @@ export async function getCatalogSong(id: string): Promise<SongDetail> {
       genre: (a.genreNames || [])[0] || "",
       releaseDate: a.releaseDate || "",
       durationMs: Number(a.durationInMillis || 0),
+      trackNumber: Number(a.trackNumber || 0),
+      discNumber: Number(a.discNumber || 1),
+      composer: a.composerName || "",
+      isrc: a.isrc || "",
+      explicit: a.contentRating === "explicit",
+      hasLyrics: Boolean(a.hasLyrics),
+      appleDigitalMaster: Boolean(a.isAppleDigitalMaster),
+      masteredForItunes: Boolean(a.isMasteredForItunes),
+      artistId: artistRel?.id || null,
     };
   });
 }
@@ -426,12 +440,13 @@ export async function getCatalogSong(id: string): Promise<SongDetail> {
 export async function getCatalogAlbum(id: string): Promise<AlbumDetail> {
   return withCache(`catalog-album:${id}`, CACHE_TTL_MS, async () => {
     const data = await catalogLookup("albums", id, {
-      include: "tracks",
+      include: "tracks,artists",
       "limit[tracks]": 100,
     });
     const item: Raw | undefined = data.data?.[0];
     if (!item) throw new Error("Album not found");
     const a: Raw = item.attributes || {};
+    const artistRel: Raw | undefined = item.relationships?.artists?.data?.[0];
     const tracks: AlbumTrack[] = (item.relationships?.tracks?.data || []).map(
       (track: Raw) => {
         const ta: Raw = track.attributes || {};
@@ -443,20 +458,54 @@ export async function getCatalogAlbum(id: string): Promise<AlbumDetail> {
           url: ta.url || null,
           durationMs: Number(ta.durationInMillis || 0),
           trackNumber: Number(ta.trackNumber || 0),
+          discNumber: Number(ta.discNumber || 1),
+          composer: ta.composerName || "",
+          explicit: ta.contentRating === "explicit",
+          hasLyrics: Boolean(ta.hasLyrics),
         };
       },
     );
+    const notes =
+      typeof a.editorialNotes === "string"
+        ? a.editorialNotes
+        : a.editorialNotes?.standard || "";
     return {
       id: item.id,
       title: a.name || "Album",
       artist: a.artistName || "",
+      primaryArtist: artistRel?.attributes?.name || a.artistName || "",
       artwork: artworkUrl(a, 600),
       url: a.url || null,
       releaseDate: a.releaseDate || "",
       genre: (a.genreNames || [])[0] || "",
       trackCount: tracks.length,
+      recordLabel: a.recordLabel || "",
+      copyright: a.copyright || "",
+      upc: a.upc || "",
+      editorialNotes: notes,
+      isSingle: Boolean(a.isSingle),
+      isCompilation: Boolean(a.isCompilation),
+      explicit:
+        a.contentRating === "explicit" || tracks.some((track) => track.explicit),
+      masteredForItunes: Boolean(a.isMasteredForItunes),
+      totalDurationMs: tracks.reduce((sum, track) => sum + track.durationMs, 0),
+      artistId: artistRel?.id || null,
       tracks,
     };
+  });
+}
+
+export async function getArtistAlbums(
+  artistId: string,
+  limit = 12,
+): Promise<MediaItem[]> {
+  return withCache(`artist-albums:${artistId}`, CACHE_TTL_MS, async () => {
+    const sf = await defaultStorefront();
+    const data = await amp(
+      `/v1/catalog/${sf}/artists/${encodeURIComponent(artistId)}/albums`,
+      { params: { limit } },
+    );
+    return (data.data || []).map(toAlbum);
   });
 }
 

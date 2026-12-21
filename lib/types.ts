@@ -47,6 +47,8 @@ export interface SongDetail {
   id: string;
   title: string;
   artist: string;
+  primaryArtist: string;
+  albumArtist: string;
   album: string;
   albumId: string | null;
   artwork: string;
@@ -54,6 +56,15 @@ export interface SongDetail {
   genre: string;
   releaseDate: string;
   durationMs: number;
+  trackNumber: number;
+  discNumber: number;
+  composer: string;
+  isrc: string;
+  explicit: boolean;
+  hasLyrics: boolean;
+  appleDigitalMaster: boolean;
+  masteredForItunes: boolean;
+  artistId: string | null;
 }
 
 export interface AlbumTrack {
@@ -64,17 +75,32 @@ export interface AlbumTrack {
   url: string | null;
   durationMs: number;
   trackNumber: number;
+  discNumber: number;
+  composer: string;
+  explicit: boolean;
+  hasLyrics: boolean;
 }
 
 export interface AlbumDetail {
   id: string;
   title: string;
   artist: string;
+  primaryArtist: string;
   artwork: string;
   url: string | null;
   releaseDate: string;
   genre: string;
   trackCount: number;
+  recordLabel: string;
+  copyright: string;
+  upc: string;
+  editorialNotes: string;
+  isSingle: boolean;
+  isCompilation: boolean;
+  explicit: boolean;
+  masteredForItunes: boolean;
+  totalDurationMs: number;
+  artistId: string | null;
   tracks: AlbumTrack[];
 }
 

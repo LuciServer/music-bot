@@ -8,11 +8,13 @@ import { Button } from "./ui/button";
 interface SaveToDeviceButtonProps {
   title: string;
   artist: string;
+  showLabel?: boolean;
 }
 
 export default function SaveToDeviceButton({
   title,
   artist,
+  showLabel = false,
 }: SaveToDeviceButtonProps) {
   const toast = useToast();
   const [busy, setBusy] = useState(false);
@@ -54,7 +56,7 @@ export default function SaveToDeviceButton({
   return (
     <Button
       variant="outline"
-      size="icon-sm"
+      size={showLabel ? "default" : "icon-sm"}
       type="button"
       onClick={save}
       disabled={busy}
@@ -66,6 +68,7 @@ export default function SaveToDeviceButton({
       ) : (
         <FileDownIcon className="size-4" />
       )}
+      {showLabel ? "Save to device" : null}
     </Button>
   );
 }

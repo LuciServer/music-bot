@@ -1,9 +1,14 @@
 import Link from "next/link";
+import AlbumShelf from "../../components/AlbumShelf";
 import DownloadButton from "../../components/DownloadButton";
 import SaveToDeviceButton from "../../components/SaveToDeviceButton";
-import { getCatalogSong } from "../../../lib/apple-music";
+import {
+  getArtistAlbums,
+  getCatalogAlbum,
+  getCatalogSong,
+} from "../../../lib/apple-music";
 import { requirePageUser } from "../../../lib/auth";
-import type { SongDetail } from "../../../lib/types";
+import type { AlbumDetail, MediaItem, SongDetail } from "../../../lib/types";
 
 export const dynamic = "force-dynamic";
 
@@ -42,58 +47,227 @@ export default async function Page({
     );
   }
 
+  let album: AlbumDetail | null = null;
+  let moreAlbums: MediaItem[] = [];
+  try {
+    [album, moreAlbums] = await Promise.all([
+      song.albumId
+        ? getCatalogAlbum(song.albumId).catch(() => null)
+        : Promise.resolve(null),
+      song.artistId
+        ? getArtistAlbums(song.artistId, 12).catch(() => [])
+        : Promise.resolve([]),
+    ]);
+  } catch {
+    // Related content is optional.
+  }
+
   const year = song.releaseDate ? song.releaseDate.slice(0, 4) : "";
+  const otherTracks = (album?.tracks || [])
+    .filter((track) => track.id !== song.id)
+    .slice(0, 5);
+  const details: [string, string][] = [
+    ["Album", song.album],
+    ["Artist", song.artist],
+    song.composer ? ["Composers", song.composer] : null,
+    song.genre ? ["Genre", song.genre] : null,
+    song.releaseDate ? ["Released", song.releaseDate] : null,
+    ["Duration", formatDuration(song.durationMs)],
+    [
+      "Track",
+      `${song.trackNumber}${song.discNumber > 1 ? ` · Disc ${song.discNumber}` : ""}`,
+    ],
+    song.isrc ? ["ISRC", song.isrc] : null,
+    ["Lyrics", song.hasLyrics ? "Available" : "Not available"],
+  ].filter((entry): entry is [string, string] => Boolean(entry));
 
   return (
-    <>
-      <Link href="/" className="text-sm text-lemon hover:underline">
-        ← Home
-      </Link>
-      <section className="mt-4 flex flex-wrap items-end gap-6 rounded-3xl border border-paper/10 bg-gradient-to-b from-blue-deep/80 via-ink/80 to-ink p-5 md:p-8">
-        <div className="size-44 shrink-0 overflow-hidden rounded-2xl bg-gradient-to-br from-blue-deep to-ink shadow-2xl shadow-black/50 md:size-56">
-          {song.artwork ? (
-            <img
-              src={song.artwork}
-              alt=""
-              className="size-full object-cover"
-            />
-          ) : null}
-        </div>
-        <div className="min-w-0 flex-1 md:min-w-[260px]">
-          <p className="mb-2 text-[0.7rem] font-semibold tracking-[0.2em] text-paper/60 uppercase">
-            Song
-          </p>
-          <h1 className="mb-2 font-display text-[clamp(2rem,5vw,3.4rem)] leading-[0.98] font-extrabold tracking-[-0.03em]">
-            {song.title}
-          </h1>
-          <p className="mb-1 text-base text-paper/80">{song.artist}</p>
-          <p className="mb-4 text-sm text-paper/55">
-            {song.albumId ? (
-              <Link
-                href={`/albums/${encodeURIComponent(song.albumId)}`}
-                className="hover:text-paper hover:underline"
-              >
-                {song.album}
-              </Link>
-            ) : (
-              song.album
-            )}
-            {[year, song.genre, formatDuration(song.durationMs)]
-              .filter(Boolean)
-              .map((meta) => ` · ${meta}`)
-              .join("")}
-          </p>
-          <div className="flex flex-wrap items-center gap-2">
-            <DownloadButton
-              url={song.url}
-              title={song.title}
-              artist={song.artist}
-              kind="song"
-            />
-            <SaveToDeviceButton title={song.title} artist={song.artist} />
+    <div className="relative">
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute -top-24 left-0 h-[420px] w-full rounded-[50%] bg-cover bg-center opacity-25 blur-3xl"
+        style={{
+          backgroundImage: song.artwork ? `url("${song.artwork}")` : undefined,
+        }}
+      />
+      <div className="relative">
+        <Link href="/" className="text-sm text-lemon hover:underline">
+          ← Home
+        </Link>
+
+        <section className="mt-4 flex flex-wrap items-end gap-6 md:gap-8">
+          <div className="size-48 shrink-0 overflow-hidden rounded-2xl bg-gradient-to-br from-blue-deep to-ink shadow-2xl shadow-black/60 sm:size-56 md:size-64">
+            {song.artwork ? (
+              <img
+                src={song.artwork}
+                alt=""
+                className="size-full object-cover"
+              />
+            ) : null}
           </div>
+          <div className="min-w-0 flex-1 md:min-w-[280px]">
+            <div className="mb-3 flex flex-wrap items-center gap-2 text-[0.7rem] font-semibold tracking-[0.16em] uppercase">
+              <span className="rounded-full border border-paper/15 px-2.5 py-1 text-paper/60">
+                Song
+              </span>
+              <span
+                className={`rounded-full px-2.5 py-1 ${
+                  song.explicit
+                    ? "bg-lemon/15 text-lemon"
+                    : "bg-paper/10 text-paper/60"
+                }`}
+              >
+                {song.explicit ? "Explicit" : "Clean"}
+              </span>
+              {song.appleDigitalMaster ? (
+                <span className="rounded-full bg-paper/10 px-2.5 py-1 text-paper/60">
+                  Apple Digital Master
+                </span>
+              ) : null}
+              {song.masteredForItunes ? (
+                <span className="rounded-full bg-paper/10 px-2.5 py-1 text-paper/60">
+                  Mastered for iTunes
+                </span>
+              ) : null}
+              {song.hasLyrics ? (
+                <span className="rounded-full bg-paper/10 px-2.5 py-1 text-paper/60">
+                  Lyrics
+                </span>
+              ) : null}
+            </div>
+            <h1 className="mb-2 font-display text-[clamp(2.2rem,5.5vw,4rem)] leading-[0.95] font-extrabold tracking-[-0.03em]">
+              {song.title}
+            </h1>
+            <p className="mb-2 text-lg text-paper/80">{song.artist}</p>
+            <p className="mb-5 text-sm text-paper/55">
+              {song.albumId ? (
+                <Link
+                  href={`/albums/${encodeURIComponent(song.albumId)}`}
+                  className="text-paper/75 hover:text-paper hover:underline"
+                >
+                  {song.album}
+                </Link>
+              ) : (
+                song.album
+              )}
+              {[year, song.genre, formatDuration(song.durationMs)]
+                .filter(Boolean)
+                .map((meta) => ` · ${meta}`)
+                .join("")}
+            </p>
+            <div className="flex flex-wrap items-center gap-2">
+              <DownloadButton
+                url={song.url}
+                title={song.title}
+                artist={song.artist}
+                kind="song"
+                showLabel
+              />
+              <SaveToDeviceButton
+                title={song.title}
+                artist={song.artist}
+                showLabel
+              />
+            </div>
+          </div>
+        </section>
+
+        <div
+          className={`mt-10 grid gap-6 ${
+            album ? "lg:grid-cols-[minmax(0,1fr)_minmax(0,340px)]" : "max-w-2xl"
+          }`}
+        >
+          {album ? (
+            <section className="rounded-2xl border border-paper/10 bg-ink/60 p-5">
+              <div className="mb-4 flex items-center justify-between gap-4">
+                <h2 className="font-display text-xl font-extrabold">
+                  From the album
+                </h2>
+                <Link
+                  href={`/albums/${encodeURIComponent(album.id)}`}
+                  className="text-sm text-lemon hover:underline"
+                >
+                  View album →
+                </Link>
+              </div>
+              <div className="flex items-center gap-4">
+                <div className="size-20 shrink-0 overflow-hidden rounded-xl bg-gradient-to-br from-blue-deep to-ink shadow-lg">
+                  {album.artwork ? (
+                    <img
+                      src={album.artwork}
+                      alt=""
+                      className="size-full object-cover"
+                    />
+                  ) : null}
+                </div>
+                <div className="min-w-0 flex-1">
+                  <Link
+                    href={`/albums/${encodeURIComponent(album.id)}`}
+                    className="block truncate font-display text-lg font-bold hover:underline"
+                  >
+                    {album.title}
+                  </Link>
+                  <p className="truncate text-sm text-paper/60">
+                    {album.artist} · {album.tracks.length} tracks
+                    {album.releaseDate ? ` · ${album.releaseDate.slice(0, 4)}` : ""}
+                  </p>
+                </div>
+              </div>
+              {otherTracks.length > 0 ? (
+                <ul className="mt-4 grid list-none gap-1 border-t border-paper/10 p-0 pt-3">
+                  {otherTracks.map((track) => (
+                    <li key={track.id}>
+                      <Link
+                        href={`/songs/${encodeURIComponent(track.id)}`}
+                        className="flex items-center gap-3 rounded-xl px-2 py-1.5 text-paper/75 transition hover:bg-paper/[0.05] hover:text-paper"
+                      >
+                        <span className="w-5 shrink-0 text-right text-xs tabular-nums text-paper/35">
+                          {track.trackNumber}
+                        </span>
+                        <span className="min-w-0 flex-1 truncate text-sm">
+                          {track.title}
+                        </span>
+                        <span className="shrink-0 text-xs tabular-nums text-paper/40">
+                          {formatDuration(track.durationMs)}
+                        </span>
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              ) : null}
+            </section>
+          ) : null}
+
+          <section className="rounded-2xl border border-paper/10 bg-ink/60 p-5">
+            <h2 className="mb-4 font-display text-xl font-extrabold">
+              Details
+            </h2>
+            <dl className="grid gap-2.5 text-sm">
+              {details.map(([label, value]) => (
+                <div
+                  key={label}
+                  className="grid grid-cols-[92px_minmax(0,1fr)] gap-3"
+                >
+                  <dt className="text-paper/45">{label}</dt>
+                  <dd className="truncate text-paper/80" title={value}>
+                    {value}
+                  </dd>
+                </div>
+              ))}
+            </dl>
+          </section>
         </div>
-      </section>
-    </>
+
+        <AlbumShelf
+          albums={moreAlbums}
+          excludeId={song.albumId}
+          title={
+            song.primaryArtist
+              ? `More from ${song.primaryArtist}`
+              : "More albums"
+          }
+        />
+      </div>
+    </div>
   );
 }

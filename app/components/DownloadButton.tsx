@@ -11,6 +11,7 @@ interface DownloadButtonProps {
   title?: string;
   artist?: string;
   kind?: string;
+  showLabel?: boolean;
 }
 
 export default function DownloadButton({
@@ -18,6 +19,7 @@ export default function DownloadButton({
   title,
   artist,
   kind,
+  showLabel = false,
 }: DownloadButtonProps) {
   const toast = useToast();
   const [job, setJob] = useState<DownloadJob | null>(null);
@@ -91,7 +93,7 @@ export default function DownloadButton({
   return (
     <Button
       type="button"
-      size="icon-sm"
+      size={showLabel ? "default" : "icon-sm"}
       onClick={start}
       disabled={running}
       title={label}
@@ -102,6 +104,7 @@ export default function DownloadButton({
       ) : (
         <DownloadIcon className="size-4" />
       )}
+      {showLabel ? label : null}
     </Button>
   );
 }
