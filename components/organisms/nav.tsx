@@ -12,7 +12,7 @@ import {
   MusicIcon,
 } from 'lucide-react';
 import { ADMIN_NAV_ITEM, NAV_ITEMS, siteConfig } from '@/config';
-import Input from '@/components/atoms/input';
+import PasswordInput from '@/components/atoms/password-input';
 import { useToast } from '@/hooks/use-toast';
 import { Button } from '@/components/ui/button';
 import {
@@ -316,8 +316,7 @@ export default function Nav() {
             </DialogDescription>
           </DialogHeader>
           <form className='grid gap-2.5' onSubmit={changePassword}>
-            <Input
-              type='password'
+            <PasswordInput
               placeholder='Current password'
               autoComplete='current-password'
               value={currentPassword}
@@ -325,8 +324,7 @@ export default function Nav() {
               required
               disabled={changing}
             />
-            <Input
-              type='password'
+            <PasswordInput
               placeholder='New password (6+ chars)'
               autoComplete='new-password'
               value={newPassword}

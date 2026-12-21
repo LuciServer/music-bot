@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { Loader2Icon, ShieldIcon } from 'lucide-react';
 import ConfirmDialog from '@/components/molecules/confirm-dialog';
 import Input from '@/components/atoms/input';
+import PasswordInput from '@/components/atoms/password-input';
 import { useToast } from '@/hooks/use-toast';
 import { useScrollRestoration } from '@/hooks/use-scroll-restoration';
 import { Button } from '@/components/ui/button';
@@ -183,15 +184,15 @@ export default function AdminUsersPage() {
           required
           disabled={busy}
         />
-        <Input
+        <PasswordInput
           name='password'
-          type='password'
           placeholder='Password (6+ chars)'
           value={password}
           onChange={event => setPassword(event.target.value)}
           required
           minLength={6}
           disabled={busy}
+          wrapperClassName='max-w-[280px]'
         />
         <Button type='submit' disabled={busy} className='h-11'>
           {busy ? <Loader2Icon className='size-4 animate-spin' /> : null}
@@ -320,8 +321,7 @@ export default function AdminUsersPage() {
             </DialogDescription>
           </DialogHeader>
           <form className='grid gap-2.5' onSubmit={confirmResetPassword}>
-            <Input
-              type='password'
+            <PasswordInput
               placeholder='New password (6+ chars)'
               autoComplete='new-password'
               value={resetPassword}

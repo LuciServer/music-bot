@@ -4,6 +4,7 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { useRouter } from 'next/navigation';
 import { Loader2Icon } from 'lucide-react';
 import Input from '@/components/atoms/input';
+import PasswordInput from '@/components/atoms/password-input';
 import { Button } from '@/components/ui/button';
 
 const LoginForm = () => {
@@ -84,10 +85,9 @@ const LoginForm = () => {
             <label htmlFor='password' className='text-sm text-paper/75'>
               Password
             </label>
-            <Input
+            <PasswordInput
               id='password'
               name='password'
-              type='password'
               autoComplete='current-password'
               value={password}
               onChange={event => setPassword(event.target.value)}
