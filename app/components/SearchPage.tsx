@@ -7,6 +7,7 @@ import DownloadButton from "./DownloadButton";
 import SaveToDeviceButton from "./SaveToDeviceButton";
 import SearchForm from "./SearchForm";
 import VinylRecord from "./VinylRecord";
+import { useScrollRestoration } from "../hooks/useScrollRestoration";
 import type { MediaItem, SearchResults } from "../../lib/types";
 
 function MediaList({ items, kind }: { items: MediaItem[]; kind: string }) {
@@ -102,6 +103,7 @@ export default function SearchPage({ q }: { q: string }) {
   const [albums, setAlbums] = useState<MediaItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  useScrollRestoration(q ? `/?q=${q}` : "/", !loading);
 
   useEffect(() => {
     let cancelled = false;

@@ -63,9 +63,7 @@ export default async function Page({
   }
 
   const year = song.releaseDate ? song.releaseDate.slice(0, 4) : "";
-  const otherTracks = (album?.tracks || [])
-    .filter((track) => track.id !== song.id)
-    .slice(0, 5);
+  const albumTracks = album?.tracks || [];
   const details: [string, string][] = [
     ["Album", song.album],
     ["Artist", song.artist],
@@ -213,26 +211,43 @@ export default async function Page({
                   </p>
                 </div>
               </div>
-              {otherTracks.length > 0 ? (
-                <ul className="mt-4 grid list-none gap-1 border-t border-paper/10 p-0 pt-3">
-                  {otherTracks.map((track) => (
-                    <li key={track.id}>
-                      <Link
-                        href={`/songs/${encodeURIComponent(track.id)}`}
-                        className="flex items-center gap-3 rounded-xl px-2 py-1.5 text-paper/75 transition hover:bg-paper/[0.05] hover:text-paper"
-                      >
-                        <span className="w-5 shrink-0 text-right text-xs tabular-nums text-paper/35">
-                          {track.trackNumber}
-                        </span>
-                        <span className="min-w-0 flex-1 truncate text-sm">
-                          {track.title}
-                        </span>
-                        <span className="shrink-0 text-xs tabular-nums text-paper/40">
-                          {formatDuration(track.durationMs)}
-                        </span>
-                      </Link>
-                    </li>
-                  ))}
+              {albumTracks.length > 0 ? (
+                <ul className="mt-4 grid max-h-[360px] list-none gap-1 overflow-y-auto border-t border-paper/10 p-0 pt-3">
+                  {albumTracks.map((track) => {
+                    const current = track.id === song.id;
+                    return (
+                      <li key={track.id}>
+                        <Link
+                          href={`/songs/${encodeURIComponent(track.id)}`}
+                          aria-current={current ? "page" : undefined}
+                          className={`flex items-center gap-3 rounded-xl px-2 py-1.5 transition ${
+                            current
+                              ? "bg-lemon/10 text-paper ring-1 ring-lemon/40"
+                              : "text-paper/75 hover:bg-paper/[0.05] hover:text-paper"
+                          }`}
+                        >
+                          <span
+                            className={`w-5 shrink-0 text-right text-xs tabular-nums ${
+                              current ? "text-lemon" : "text-paper/35"
+                            }`}
+                          >
+                            {track.trackNumber}
+                          </span>
+                          <span className="min-w-0 flex-1 truncate text-sm font-medium">
+                            {track.title}
+                          </span>
+                          {current ? (
+                            <span className="shrink-0 rounded-full bg-lemon/15 px-2 py-0.5 text-[0.6rem] font-semibold tracking-wider text-lemon uppercase">
+                              Viewing
+                            </span>
+                          ) : null}
+                          <span className="shrink-0 text-xs tabular-nums text-paper/40">
+                            {formatDuration(track.durationMs)}
+                          </span>
+                        </Link>
+                      </li>
+                    );
+                  })}
                 </ul>
               ) : null}
             </section>

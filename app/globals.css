@@ -64,9 +64,6 @@
 }
 
 @layer base {
-  html {
-    scroll-behavior: smooth;
-  }
   body {
     @apply m-0 bg-blue font-body leading-normal text-paper antialiased;
   }
@@ -108,9 +105,6 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  html {
-    scroll-behavior: auto;
-  }
   .animate-page-in {
     animation: none;
   }

@@ -22,6 +22,7 @@ import {
   DialogTitle,
 } from "./ui/dialog";
 import { useDebouncedValue } from "../hooks/useDebouncedValue";
+import { useScrollRestoration } from "../hooks/useScrollRestoration";
 import type { LibraryData } from "../../lib/types";
 
 type ModalKind = "new" | "import" | null;
@@ -35,6 +36,7 @@ export default function LibraryPage() {
   const [modal, setModal] = useState<ModalKind>(null);
   const [query, setQuery] = useState("");
   const debouncedQuery = useDebouncedValue(query.trim().toLowerCase(), 250);
+  useScrollRestoration("/playlists", !loading);
 
   const load = useCallback(
     async (refresh = false) => {

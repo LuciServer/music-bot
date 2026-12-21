@@ -11,6 +11,7 @@ import PlaylistSharing from "./PlaylistSharing";
 import SaveToDeviceButton from "./SaveToDeviceButton";
 import SearchForm from "./SearchForm";
 import { useToast } from "./Toast";
+import { useScrollRestoration } from "../hooks/useScrollRestoration";
 import { Button } from "./ui/button";
 import {
   Dialog,
@@ -52,6 +53,7 @@ export default function PlaylistView({
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [shareOpen, setShareOpen] = useState(false);
   const [error, setError] = useState("");
+  useScrollRestoration(`/playlists/${id}`, !loading);
 
   const load = useCallback(async () => {
     setLoading(true);

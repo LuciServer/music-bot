@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { Loader2Icon, RefreshCwIcon } from "lucide-react";
 import SaveToDeviceButton from "./SaveToDeviceButton";
+import { useScrollRestoration } from "../hooks/useScrollRestoration";
 import { Button } from "./ui/button";
 import {
   Table,
@@ -34,6 +35,7 @@ export default function DownloadsPage() {
   const [downloads, setDownloads] = useState<DownloadRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  useScrollRestoration("/downloads", !loading);
 
   const load = useCallback(async () => {
     try {

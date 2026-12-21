@@ -5,6 +5,7 @@ import { Loader2Icon, ShieldIcon } from "lucide-react";
 import ConfirmDialog from "./ConfirmDialog";
 import Input from "./Input";
 import { useToast } from "./Toast";
+import { useScrollRestoration } from "../hooks/useScrollRestoration";
 import { Button } from "./ui/button";
 import {
   Dialog,
@@ -43,6 +44,7 @@ export default function AdminUsersPage() {
   const [resetTarget, setResetTarget] = useState<UserRow | null>(null);
   const [resetPassword, setResetPassword] = useState("");
   const [resetBusy, setResetBusy] = useState(false);
+  useScrollRestoration("/admin/users", !loading);
 
   const load = useCallback(async () => {
     setLoading(true);
