@@ -7,7 +7,7 @@ import { getDb } from "./db";
 import { hashPassword, verifyPassword } from "./passwords";
 
 export const SESSION_COOKIE = "music_session";
-export type Role = "admin" | "member";
+export type Role = "admin" | "user";
 
 export interface AppUser {
   id: string;
@@ -44,20 +44,19 @@ function publicUser(doc: {
   return {
     id: doc._id.toString(),
     username: doc.username,
-    role: doc.role === "admin" ? "admin" : "member",
+    role: doc.role === "admin" ? "admin" : "user",
   };
 }
 
 export async function createUser(
   username: string,
   password: string,
-  role: Role = "member",
 ): Promise<AppUser> {
   const db = await getDb();
   const doc: UserDoc = {
     username: String(username || "").trim(),
     passwordHash: await hashPassword(password),
-    role: role === "admin" ? "admin" : "member",
+    role: "user",
     disabled: false,
     createdAt: new Date(),
   };

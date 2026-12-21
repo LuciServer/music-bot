@@ -13,7 +13,7 @@ export async function PATCH(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> },
 ) {
-  const { user, response } = await authorize(request, { admin: true });
+  const { response } = await authorize(request, { admin: true });
   if (response) return response;
   try {
     const { id } = await params;
@@ -23,8 +23,16 @@ export async function PATCH(
       disabled?: unknown;
       password?: unknown;
     };
+    const db = await getDb();
+    const target = await db.collection("users").findOne({ _id });
+    if (!target) throw new Error("User not found");
+    if (target.role === "admin") {
+      throw new Error("Admin accounts are managed via .env");
+    }
+    if (body.role !== undefined) {
+      throw new Error("Roles are managed via .env");
+    }
     const update: Record<string, unknown> = {};
-    if (body.role === "admin" || body.role === "member") update.role = body.role;
     if (typeof body.disabled === "boolean") update.disabled = body.disabled;
     if (body.password) {
       if (String(body.password).length < 6) {
@@ -33,13 +41,6 @@ export async function PATCH(
       update.passwordHash = await hashPassword(String(body.password));
     }
     if (!Object.keys(update).length) throw new Error("Nothing to update");
-    if (
-      user.id === _id.toString() &&
-      (update.disabled === true || update.role === "member")
-    ) {
-      throw new Error("Cannot demote or disable your own admin account");
-    }
-    const db = await getDb();
     await db.collection("users").updateOne({ _id }, { $set: update });
     if (update.disabled === true) {
       await db.collection("sessions").deleteMany({ userId: _id });
@@ -55,15 +56,17 @@ export async function DELETE(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> },
 ) {
-  const { user, response } = await authorize(request, { admin: true });
+  const { response } = await authorize(request, { admin: true });
   if (response) return response;
   try {
     const { id } = await params;
     const _id = parseId(id);
-    if (user.id === _id.toString()) {
-      throw new Error("Cannot delete your own account");
-    }
     const db = await getDb();
+    const target = await db.collection("users").findOne({ _id });
+    if (!target) throw new Error("User not found");
+    if (target.role === "admin") {
+      throw new Error("Admin accounts cannot be deleted");
+    }
     await db.collection("users").deleteOne({ _id });
     await db.collection("sessions").deleteMany({ userId: _id });
     return NextResponse.json({ ok: true });

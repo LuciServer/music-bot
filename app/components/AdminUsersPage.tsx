@@ -1,24 +1,18 @@
 "use client";
 
 import { useCallback, useEffect, useState, type FormEvent } from "react";
-import { Loader2Icon } from "lucide-react";
+import { Loader2Icon, ShieldIcon } from "lucide-react";
 import ConfirmDialog from "./ConfirmDialog";
 import Input from "./Input";
-import Select from "./Select";
 import { useToast } from "./Toast";
 import { Button } from "./ui/button";
 
 interface UserRow {
   id: string;
   username: string;
-  role: "admin" | "member";
+  role: "admin" | "user";
   disabled: boolean;
 }
-
-const ROLE_OPTIONS = [
-  { value: "member", label: "Member" },
-  { value: "admin", label: "Admin" },
-];
 
 export default function AdminUsersPage() {
   const toast = useToast();
@@ -27,7 +21,6 @@ export default function AdminUsersPage() {
   const [error, setError] = useState("");
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
-  const [role, setRole] = useState<"admin" | "member">("member");
   const [busy, setBusy] = useState(false);
   const [pendingDelete, setPendingDelete] = useState<UserRow | null>(null);
   const [deleteBusy, setDeleteBusy] = useState(false);
@@ -59,7 +52,7 @@ export default function AdminUsersPage() {
       const res = await fetch("/api/admin/users", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ username, password, role }),
+        body: JSON.stringify({ username, password }),
       });
       const data = (await res.json()) as {
         user?: { username: string };
@@ -69,7 +62,6 @@ export default function AdminUsersPage() {
       toast(`User "${data.user?.username || username}" created`, "success");
       setUsername("");
       setPassword("");
-      setRole("member");
       await load();
     } catch (err) {
       toast(err instanceof Error ? err.message : String(err), "error");
@@ -151,15 +143,6 @@ export default function AdminUsersPage() {
           minLength={6}
           disabled={busy}
         />
-        <Select
-          value={role}
-          onValueChange={(value) =>
-            setRole(value === "admin" ? "admin" : "member")
-          }
-          options={ROLE_OPTIONS}
-          disabled={busy}
-          aria-label="Role"
-        />
         <Button type="submit" disabled={busy} className="h-11">
           {busy ? <Loader2Icon className="size-4 animate-spin" /> : null}
           {busy ? "Creating" : "Create user"}
@@ -188,34 +171,35 @@ export default function AdminUsersPage() {
               <div className="grid min-w-0 flex-1">
                 <strong className="truncate font-semibold">{u.username}</strong>
                 <small className="text-[0.88rem] text-paper/65">
-                  {u.role} · {u.disabled ? "disabled" : "active"}
+                  {u.role === "admin" ? "Admin · managed via .env" : "User"} ·{" "}
+                  {u.disabled ? "disabled" : "active"}
                 </small>
               </div>
-              <div className="flex flex-wrap items-center gap-2">
-                <Select
-                  value={u.role}
-                  onValueChange={(value) => updateUser(u.id, { role: value })}
-                  options={ROLE_OPTIONS}
-                  aria-label={`Role for ${u.username}`}
-                  className="h-9 min-w-[130px] px-3"
-                />
-                <Button
-                  variant="outline"
-                  size="sm"
-                  type="button"
-                  onClick={() => updateUser(u.id, { disabled: !u.disabled })}
-                >
-                  {u.disabled ? "Enable" : "Disable"}
-                </Button>
-                <Button
-                  variant="destructive"
-                  size="sm"
-                  type="button"
-                  onClick={() => setPendingDelete(u)}
-                >
-                  Delete
-                </Button>
-              </div>
+              {u.role === "admin" ? (
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-lemon/15 px-2.5 py-1 text-xs font-semibold text-lemon">
+                  <ShieldIcon className="size-3.5" />
+                  Admin
+                </span>
+              ) : (
+                <div className="flex flex-wrap items-center gap-2">
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    type="button"
+                    onClick={() => updateUser(u.id, { disabled: !u.disabled })}
+                  >
+                    {u.disabled ? "Enable" : "Disable"}
+                  </Button>
+                  <Button
+                    variant="destructive"
+                    size="sm"
+                    type="button"
+                    onClick={() => setPendingDelete(u)}
+                  >
+                    Delete
+                  </Button>
+                </div>
+              )}
             </li>
           ))}
         </ul>

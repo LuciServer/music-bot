@@ -7,7 +7,7 @@ import { Button } from "./ui/button";
 
 interface NavUser {
   username: string;
-  role: "admin" | "member";
+  role: "admin" | "user";
 }
 
 function navClass(active: boolean): string {
