@@ -210,7 +210,7 @@ export default async function Page({
           {album.tracks.length === 0 ? (
             <p className='text-paper/60'>No tracks found.</p>
           ) : (
-            <div className='max-w-3xl overflow-hidden rounded-2xl border border-paper/10 bg-ink/60'>
+            <div className='w-full overflow-hidden rounded-2xl border border-paper/10 bg-ink/60'>
               <Table className='table-fixed'>
                 <TableHeader>
                   <TableRow className='border-paper/10 hover:bg-transparent'>
