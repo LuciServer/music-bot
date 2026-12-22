@@ -1021,7 +1021,7 @@ def _start_web_server():
     return _start_server(_WebHandler, port, host, "Web")
 
 
-if __name__ == "__main__":
+def _main():
     _start_web_server()
     if _oauth_config():
         app_token = os.environ.get("SLACK_APP_TOKEN")
@@ -1065,3 +1065,7 @@ if __name__ == "__main__":
         handler.connect()
     while True:
         time.sleep(1)
+
+
+if __name__ == "__main__":
+    _main()

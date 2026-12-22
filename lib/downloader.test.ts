@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { getJob, notify, startDownload } from './downloader.ts';
+import { getJob, isAppleUrl, notify, startDownload } from './downloader.ts';
 
 test('notify attaches DOWNLOADER_TOKEN when configured', async () => {
   const calls: { url: string; options?: RequestInit }[] = [];
@@ -76,6 +76,22 @@ test('getJob encodes ids and surfaces downloader errors', async () => {
   try {
     await assert.rejects(() => getJob('a b/c'), /not found/);
     assert.ok(calls[0].endsWith('/api/job/a%20b%2Fc'));
+  } finally {
+    globalThis.fetch = original;
+  }
+});
+
+test('isAppleUrl rejects malformed URLs and notify returns false on failure', async () => {
+  assert.equal(isAppleUrl('not a url'), false);
+  assert.equal(isAppleUrl('https://music.apple.com/us/album/a/1'), true);
+  assert.equal(isAppleUrl(123), false);
+
+  const original = globalThis.fetch;
+  globalThis.fetch = (async () => {
+    throw new Error('network down');
+  }) as typeof fetch;
+  try {
+    assert.equal(await notify('hello'), false);
   } finally {
     globalThis.fetch = original;
   }

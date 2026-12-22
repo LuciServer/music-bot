@@ -28,6 +28,7 @@ test('spotifyApiUrl accepts only https api.spotify.com URLs', () => {
   assert.equal(spotifyApiUrl('https://example.com/v1/x'), null);
   assert.equal(spotifyApiUrl(null), null);
   assert.equal(spotifyApiUrl(123), null);
+  assert.equal(spotifyApiUrl('not a url'), null);
 });
 
 test('parseSpotifyPlaylistId rejects invalid input', () => {
@@ -41,4 +42,5 @@ test('parseSpotifyPlaylistId rejects invalid input', () => {
     null
   );
   assert.equal(parseSpotifyPlaylistId('short'), null);
+  assert.equal(parseSpotifyPlaylistId('https://[bad'), null);
 });

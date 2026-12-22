@@ -34,3 +34,25 @@ test('login rate limit window expires and allows attempts again', () => {
   const entry = checkLoginRateLimit(key, later);
   assert.equal(entry.allowed, true);
 });
+
+test('recordLoginFailure prunes the oldest keys above MAX_KEYS', () => {
+  type GlobalRate = typeof globalThis & {
+    __musicLoginAttempts?: Map<string, { count: number; resetAt: number }>;
+  };
+  const g = globalThis as GlobalRate;
+  const previous = g.__musicLoginAttempts;
+  const map = new Map<string, { count: number; resetAt: number }>();
+  const now = 5_000_000;
+  for (let i = 0; i < 10_001; i++) {
+    map.set(`prune:${i}`, { count: 1, resetAt: now + 60_000 });
+  }
+  g.__musicLoginAttempts = map;
+  try {
+    recordLoginFailure('prune:new', now);
+    assert.equal(map.has('prune:0'), false);
+    assert.equal(map.has('prune:new'), true);
+    assert.equal(map.has('prune:10000'), true);
+  } finally {
+    g.__musicLoginAttempts = previous;
+  }
+});

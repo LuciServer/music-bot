@@ -1223,3 +1223,941 @@ def test_cert_renewal_failure_keeps_contexts_for_retry(monkeypatch):
         main._renew_certs_once("host", "/tmp/c.crt", "/tmp/c.key")
     context.load_cert_chain.assert_not_called()
     assert main._TLS_RENEWALS[("host", "/tmp/c.crt", "/tmp/c.key")] == [context]
+
+
+def _serve(handler_cls):
+    """Start a ThreadingHTTPServer on an ephemeral port; caller must shut it down."""
+    import threading
+    from http.server import ThreadingHTTPServer
+
+    server = ThreadingHTTPServer(("127.0.0.1", 0), handler_cls)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    return server, f"http://127.0.0.1:{server.server_address[1]}"
+
+
+def _openssl_cert(tmp_path):
+    import shutil
+    import subprocess
+
+    import pytest
+
+    if not shutil.which("openssl"):
+        pytest.skip("openssl not available")
+    cert = tmp_path / "cert.pem"
+    key = tmp_path / "key.pem"
+    subprocess.run(
+        [
+            "openssl",
+            "req",
+            "-x509",
+            "-newkey",
+            "rsa:2048",
+            "-nodes",
+            "-keyout",
+            str(key),
+            "-out",
+            str(cert),
+            "-days",
+            "1",
+            "-subj",
+            "/CN=localhost",
+        ],
+        check=True,
+        capture_output=True,
+    )
+    return cert, key
+
+
+def test_oauth_config_and_redirect_uri(monkeypatch):
+    import main
+
+    monkeypatch.delenv("SLACK_CLIENT_ID", raising=False)
+    monkeypatch.delenv("SLACK_CLIENT_SECRET", raising=False)
+    assert main._oauth_config() is None
+
+    monkeypatch.setenv("SLACK_CLIENT_ID", "cid")
+    monkeypatch.setenv("SLACK_CLIENT_SECRET", "csecret")
+    monkeypatch.delenv("SLACK_SCOPES", raising=False)
+    assert main._oauth_config() == ("cid", "csecret", main._OAUTH_SCOPES)
+    monkeypatch.setenv("SLACK_SCOPES", "chat:write")
+    assert main._oauth_config()[2] == "chat:write"
+
+    monkeypatch.delenv("SLACK_REDIRECT_URI", raising=False)
+    assert main._redirect_uri("h.ts.net") == "https://h.ts.net/slack/oauth_redirect"
+    monkeypatch.setenv("SLACK_REDIRECT_URI", "https://x/cb")
+    assert main._redirect_uri("h.ts.net") == "https://x/cb"
+
+
+def test_oauth_install_redirects(monkeypatch):
+    import urllib.error
+    import urllib.parse
+    import urllib.request
+
+    import pytest
+
+    import main
+    from main import _OAuthHandler
+
+    monkeypatch.setattr(main, "_oauth_states", {})
+    monkeypatch.setenv("SLACK_CLIENT_ID", "cid")
+    monkeypatch.setenv("SLACK_CLIENT_SECRET", "csecret")
+    monkeypatch.delenv("SLACK_SCOPES", raising=False)
+    monkeypatch.delenv("SLACK_REDIRECT_URI", raising=False)
+    server, base = _serve(_OAuthHandler)
+
+    class NoRedirect(urllib.request.HTTPRedirectHandler):
+        def redirect_request(self, req, fp, code, msg, headers, newurl):
+            return None
+
+    opener = urllib.request.build_opener(NoRedirect)
+    try:
+        with pytest.raises(urllib.error.HTTPError) as exc:
+            opener.open(f"{base}/slack/install")
+        assert exc.value.code == 302
+        location = exc.value.headers["Location"]
+        assert location.startswith("https://slack.com/oauth/v2/authorize?")
+        query = urllib.parse.parse_qs(urllib.parse.urlparse(location).query)
+        assert query["client_id"] == ["cid"]
+        assert query["scope"] == [main._OAUTH_SCOPES]
+        assert query["redirect_uri"][0].endswith("/slack/oauth_redirect")
+        state = query["state"][0]
+        assert state in main._oauth_states
+
+        monkeypatch.setenv("SLACK_REDIRECT_URI", "https://fixed/cb")
+        monkeypatch.setenv("SLACK_SCOPES", "chat:write")
+        with pytest.raises(urllib.error.HTTPError) as exc2:
+            opener.open(f"{base}/slack/install")
+        query2 = urllib.parse.parse_qs(
+            urllib.parse.urlparse(exc2.value.headers["Location"]).query
+        )
+        assert query2["redirect_uri"] == ["https://fixed/cb"]
+        assert query2["scope"] == ["chat:write"]
+
+        with pytest.raises(urllib.error.HTTPError) as unknown:
+            urllib.request.urlopen(f"{base}/unknown")
+        assert unknown.value.code == 404
+
+        monkeypatch.delenv("SLACK_CLIENT_ID", raising=False)
+        with pytest.raises(urllib.error.HTTPError) as exc3:
+            opener.open(f"{base}/slack/install")
+        assert exc3.value.code == 500
+
+        with pytest.raises(urllib.error.HTTPError) as exc4:
+            opener.open(f"{base}/slack/oauth_redirect")
+        assert exc4.value.code == 500
+    finally:
+        server.shutdown()
+        server.server_close()
+
+
+def test_oauth_redirect_validation_and_exchange(tmp_path, monkeypatch):
+    import json
+    import urllib.error
+    import urllib.request
+
+    import pytest
+
+    import main
+    from main import _OAuthHandler
+
+    monkeypatch.setattr(main, "_oauth_states", {})
+    monkeypatch.setenv("SLACK_CLIENT_ID", "cid")
+    monkeypatch.setenv("SLACK_CLIENT_SECRET", "csecret")
+    monkeypatch.delenv("SLACK_REDIRECT_URI", raising=False)
+    monkeypatch.setenv("SLACK_INSTALLATIONS_FILE", str(tmp_path / "installations.json"))
+    server, base = _serve(_OAuthHandler)
+    with pytest.raises(urllib.error.HTTPError) as exc:
+        urllib.request.urlopen(f"{base}/slack/oauth_redirect?error=access_denied")
+    assert exc.value.code == 400
+    assert b"access_denied" in exc.value.read()
+    try:
+        with pytest.raises(urllib.error.HTTPError) as exc:
+            urllib.request.urlopen(f"{base}/slack/oauth_redirect?state=nope&code=c")
+        assert exc.value.code == 400
+        assert b"Invalid or expired state" in exc.value.read()
+
+        main._store_oauth_state("s1")
+        with pytest.raises(urllib.error.HTTPError) as err2:
+            urllib.request.urlopen(f"{base}/slack/oauth_redirect?state=s1")
+        assert err2.value.code == 400
+        assert b"Missing code" in err2.value.read()
+
+        calls = {}
+
+        class FakeClient:
+            def oauth_v2_access(self, **kwargs):
+                calls.update(kwargs)
+                return {
+                    "ok": True,
+                    "access_token": "xoxb-installed",
+                    "team": {"id": "T1", "name": "Team <X>"},
+                    "bot_user_id": "B1",
+                }
+
+        monkeypatch.setattr("main.WebClient", lambda: FakeClient())
+        main._store_oauth_state("s2")
+        with urllib.request.urlopen(
+            f"{base}/slack/oauth_redirect?state=s2&code=thecode"
+        ) as res:
+            assert res.status == 200
+            body = res.read().decode()
+        assert "Team &lt;X&gt;" in body
+        assert calls["client_id"] == "cid"
+        assert calls["client_secret"] == "csecret"
+        assert calls["code"] == "thecode"
+        assert calls["redirect_uri"].endswith("/slack/oauth_redirect")
+        saved = json.loads((tmp_path / "installations.json").read_text())
+        assert saved["T1"]["bot_token"] == "xoxb-installed"
+        assert saved["T1"]["team_name"] == "Team <X>"
+
+        class FailClient:
+            def oauth_v2_access(self, **kwargs):
+                return {"ok": False, "error": "invalid_code"}
+
+        monkeypatch.setattr("main.WebClient", lambda: FailClient())
+        main._store_oauth_state("s3")
+        with pytest.raises(urllib.error.HTTPError) as err3:
+            urllib.request.urlopen(f"{base}/slack/oauth_redirect?state=s3&code=bad")
+        assert err3.value.code == 500
+        assert b"OAuth exchange failed: invalid_code" in err3.value.read()
+
+        class BoomClient:
+            def oauth_v2_access(self, **kwargs):
+                raise RuntimeError("network down")
+
+        monkeypatch.setattr("main.WebClient", lambda: BoomClient())
+        main._store_oauth_state("s4")
+        with pytest.raises(urllib.error.HTTPError) as err4:
+            urllib.request.urlopen(f"{base}/slack/oauth_redirect?state=s4&code=x")
+        assert err4.value.code == 500
+    finally:
+        server.shutdown()
+        server.server_close()
+
+
+class _StopLoop(Exception):
+    pass
+
+
+def _break_after_sleep(monkeypatch, main):
+    import time as real_time
+    import types
+
+    def fake_sleep(seconds):
+        raise _StopLoop()
+
+    monkeypatch.setattr(
+        main, "time", types.SimpleNamespace(sleep=fake_sleep, time=real_time.time)
+    )
+
+
+def test_main_startup_oauth_branch(monkeypatch):
+    import pytest
+
+    import main
+
+    calls = {}
+
+    class FakeHandler:
+        def __init__(self, app, token):
+            calls.setdefault("handlers", []).append((app, token))
+
+        def connect(self):
+            calls["connected"] = calls.get("connected", 0) + 1
+
+    monkeypatch.setenv("SLACK_CLIENT_ID", "cid")
+    monkeypatch.setenv("SLACK_CLIENT_SECRET", "csecret")
+    monkeypatch.setenv("SLACK_APP_TOKEN", "xapp-oauth")
+    monkeypatch.delenv("SLACK_OAUTH_PORT", raising=False)
+    monkeypatch.setattr(main, "_start_web_server", lambda: None)
+    monkeypatch.setattr(
+        main, "_start_oauth_server", lambda port: calls.setdefault("oauth_port", port)
+    )
+    monkeypatch.setattr(main, "_build_authorized_app", lambda: "oauth-app")
+    monkeypatch.setattr(main, "SocketModeHandler", FakeHandler)
+    _break_after_sleep(monkeypatch, main)
+    with pytest.raises(_StopLoop):
+        main._main()
+    assert calls["oauth_port"] == 27821
+    assert calls["handlers"] == [("oauth-app", "xapp-oauth")]
+    assert calls["connected"] == 1
+
+    monkeypatch.delenv("SLACK_APP_TOKEN", raising=False)
+    with pytest.raises(SystemExit):
+        main._main()
+
+
+def test_main_startup_workspace_branch(monkeypatch):
+    import pytest
+
+    import main
+
+    for key in list(os.environ):
+        if key.startswith("SLACK_BOT_TOKEN_T"):
+            monkeypatch.delenv(key, raising=False)
+    monkeypatch.delenv("SLACK_CLIENT_ID", raising=False)
+    monkeypatch.delenv("SLACK_CLIENT_SECRET", raising=False)
+    monkeypatch.setenv("SLACK_BOT_TOKEN_T111", "xoxb-team")
+    monkeypatch.setenv("SLACK_APP_TOKEN", "xapp-team")
+    calls = {}
+
+    class FakeHandler:
+        def __init__(self, app, token):
+            calls["handler"] = (app, token)
+
+        def connect(self):
+            calls["connected"] = True
+
+    monkeypatch.setattr(main, "_start_web_server", lambda: None)
+    monkeypatch.setattr(main, "_build_authorized_app", lambda: "multi-app")
+    monkeypatch.setattr(main, "SocketModeHandler", FakeHandler)
+    _break_after_sleep(monkeypatch, main)
+    with pytest.raises(_StopLoop):
+        main._main()
+    assert calls["handler"] == ("multi-app", "xapp-team")
+    assert calls["connected"] is True
+
+    monkeypatch.delenv("SLACK_APP_TOKEN", raising=False)
+    with pytest.raises(SystemExit):
+        main._main()
+
+
+def test_main_startup_base_credentials(monkeypatch):
+    import pytest
+
+    import main
+
+    for key in list(os.environ):
+        if key.startswith("SLACK_BOT_TOKEN_T"):
+            monkeypatch.delenv(key, raising=False)
+    monkeypatch.delenv("SLACK_CLIENT_ID", raising=False)
+    monkeypatch.delenv("SLACK_CLIENT_SECRET", raising=False)
+    monkeypatch.setenv("SLACK_BOT_TOKEN", "xoxb-base")
+    monkeypatch.delenv("SLACK_BOT_TOKEN_2", raising=False)
+    monkeypatch.delenv("SLACK_APP_TOKEN_2", raising=False)
+    monkeypatch.setenv("SLACK_APP_TOKEN", "xapp-base")
+    calls = []
+
+    class FakeHandler:
+        def __init__(self, app, token):
+            calls.append(("handler", app, token))
+
+        def connect(self):
+            calls.append(("connect",))
+
+    monkeypatch.setattr(main, "_start_web_server", lambda: None)
+    monkeypatch.setattr(main, "SocketModeHandler", FakeHandler)
+    monkeypatch.setattr(main, "app", object())
+    _break_after_sleep(monkeypatch, main)
+    with pytest.raises(_StopLoop):
+        main._main()
+    assert ("handler", main.app, "xapp-base") in calls
+    assert ("connect",) in calls
+
+    created = []
+    registered = []
+
+    class FakeApp:
+        def __init__(self, token=None):
+            created.append(token)
+
+    monkeypatch.setattr(main, "app", None)
+    monkeypatch.setattr(main, "App", FakeApp)
+    monkeypatch.setattr(
+        main, "_register_handlers", lambda target: registered.append(target)
+    )
+    calls.clear()
+    with pytest.raises(_StopLoop):
+        main._main()
+    assert created == ["xoxb-base"]
+    assert len(registered) == 1
+    assert calls[0][0] == "handler" and calls[0][2] == "xapp-base"
+
+    monkeypatch.delenv("SLACK_BOT_TOKEN", raising=False)
+    monkeypatch.delenv("SLACK_APP_TOKEN", raising=False)
+    with pytest.raises(SystemExit):
+        main._main()
+
+
+def test_start_server_https_and_renewal_registration(tmp_path, monkeypatch):
+    import ssl
+    import urllib.request
+
+    import main
+
+    cert, key = _openssl_cert(tmp_path)
+    monkeypatch.setenv("SLACK_OAUTH_CERT", str(cert))
+    monkeypatch.setenv("SLACK_OAUTH_KEY", str(key))
+    monkeypatch.delenv("DOWNLOADER_TOKEN", raising=False)
+    monkeypatch.setattr(main, "_TLS_RENEWALS", {})
+    monkeypatch.setattr(main, "_tailscale_fqdn", lambda: "host.ts.net")
+    fetched = []
+    monkeypatch.setattr(
+        "main._ensure_tailscale_cert",
+        lambda fqdn, c, k: fetched.append((fqdn, c, k)),
+    )
+    monkeypatch.setattr("main.search_itunes", lambda q: [])
+    server = main._start_server(main._WebHandler, 0, "127.0.0.1", "Web")
+    port = server.server_address[1]
+    try:
+        assert fetched == [("host.ts.net", str(cert), str(key))]
+        assert ("host.ts.net", str(cert), str(key)) in main._TLS_RENEWALS
+        ctx = ssl.create_default_context()
+        ctx.check_hostname = False
+        ctx.verify_mode = ssl.CERT_NONE
+        with urllib.request.urlopen(
+            f"https://127.0.0.1:{port}/api/search?q=x", context=ctx, timeout=3
+        ) as res:
+            assert res.status == 200
+            assert b'"results"' in res.read()
+    finally:
+        server.shutdown()
+        server.server_close()
+
+
+def test_start_server_cert_fetch_failure_uses_cached_cert(tmp_path, monkeypatch):
+    import main
+
+    cert, key = _openssl_cert(tmp_path)
+    monkeypatch.setenv("SLACK_OAUTH_CERT", str(cert))
+    monkeypatch.setenv("SLACK_OAUTH_KEY", str(key))
+    monkeypatch.setattr(main, "_TLS_RENEWALS", {})
+    monkeypatch.setattr(main, "_tailscale_fqdn", lambda: "host.ts.net")
+    monkeypatch.setattr(
+        "main._ensure_tailscale_cert",
+        mock.MagicMock(side_effect=RuntimeError("operator denied")),
+    )
+    server = main._start_server(main._WebHandler, 0, "127.0.0.1", "Web")
+    try:
+        assert server.tls_context is not None
+    finally:
+        server.shutdown()
+        server.server_close()
+
+
+def test_start_server_plain_http_and_invalid_cert(tmp_path, monkeypatch):
+    import urllib.request
+
+    import main
+
+    monkeypatch.delenv("SLACK_OAUTH_CERT", raising=False)
+    monkeypatch.delenv("SLACK_OAUTH_KEY", raising=False)
+    monkeypatch.delenv("DOWNLOADER_TOKEN", raising=False)
+    monkeypatch.setattr(main, "_tailscale_fqdn", lambda: None)
+    monkeypatch.setattr("main.search_itunes", lambda q: [])
+    server = main._start_server(main._WebHandler, 0, "127.0.0.1", "Web")
+    port = server.server_address[1]
+    try:
+        assert server.tls_context is None
+        with urllib.request.urlopen(
+            f"http://127.0.0.1:{port}/api/search?q=x", timeout=3
+        ) as res:
+            assert res.status == 200
+    finally:
+        server.shutdown()
+        server.server_close()
+
+    monkeypatch.setenv("SLACK_OAUTH_CERT", str(tmp_path / "missing.crt"))
+    monkeypatch.setenv("SLACK_OAUTH_KEY", str(tmp_path / "missing.key"))
+    server2 = main._start_server(main._WebHandler, 0, "127.0.0.1", "Web")
+    try:
+        assert server2.tls_context is None
+    finally:
+        server2.shutdown()
+        server2.server_close()
+
+
+def test_start_cert_renewal_loop_paths(monkeypatch):
+    import time as real_time
+    import types
+
+    import pytest
+
+    import main
+
+    monkeypatch.setattr(main, "_TLS_RENEWALS", {})
+    threads = []
+
+    class FakeThread:
+        def __init__(self, target=None, args=(), daemon=None, **kwargs):
+            threads.append(target)
+
+        def start(self):
+            pass
+
+    monkeypatch.setattr(main.threading, "Thread", FakeThread)
+    context = mock.MagicMock()
+    main._start_cert_renewal("host", "/tmp/c.crt", "/tmp/c.key", context)
+    renew = threads[0]
+    sleeps = []
+
+    def sleep_then_stop(seconds):
+        sleeps.append(seconds)
+        if len(sleeps) == 1:
+            return None
+        raise _StopLoop()
+
+    monkeypatch.setattr(
+        main, "time", types.SimpleNamespace(sleep=sleep_then_stop, time=real_time.time)
+    )
+    monkeypatch.setattr("main._renew_certs_once", lambda f, c, k: True)
+    with pytest.raises(_StopLoop):
+        renew()
+    assert len(sleeps) == 2
+
+    calls = []
+
+    def raising(f, c, k):
+        calls.append(1)
+        raise RuntimeError("denied")
+
+    sleeps.clear()
+    monkeypatch.setattr("main._renew_certs_once", raising)
+    with pytest.raises(_StopLoop):
+        renew()
+    assert calls == [1]
+    assert len(sleeps) == 2
+
+    sleeps.clear()
+    monkeypatch.setattr("main._renew_certs_once", lambda f, c, k: False)
+    renew()
+    assert len(sleeps) == 1
+
+
+def test_start_oauth_and_web_server_env(monkeypatch):
+    import main
+
+    captured = []
+
+    def fake_start(handler, port, host, label):
+        captured.append((handler, port, host, label))
+        return "srv"
+
+    monkeypatch.setattr(main, "_start_server", fake_start)
+    monkeypatch.setattr(main, "_tailscale_ip", lambda: "100.64.0.5")
+    monkeypatch.setenv("SLACK_OAUTH_HOST", "100.64.0.9")
+    assert main._start_oauth_server(27821) == "srv"
+    assert captured[-1][1:] == (27821, "100.64.0.9", "OAuth")
+    monkeypatch.delenv("SLACK_OAUTH_HOST", raising=False)
+    main._start_oauth_server(27821)
+    assert captured[-1][2] == "100.64.0.5"
+    monkeypatch.setattr(main, "_tailscale_ip", lambda: None)
+    main._start_oauth_server(27821)
+    assert captured[-1][2] == "127.0.0.1"
+
+    monkeypatch.delenv("WEB_PORT", raising=False)
+    monkeypatch.delenv("WEB_HOST", raising=False)
+    main._start_web_server()
+    assert captured[-1][1:] == (27822, "127.0.0.1", "Web")
+    monkeypatch.setenv("WEB_PORT", "9999")
+    monkeypatch.setenv("WEB_HOST", "0.0.0.0")
+    main._start_web_server()
+    assert captured[-1][1:] == (9999, "0.0.0.0", "Web")
+
+
+def test_run_once_parses_states_and_track_progress(monkeypatch):
+    import time as real_time
+    import types
+
+    import main
+
+    clock = [0.0]
+
+    def fake_time():
+        clock[0] += 3.0
+        return clock[0]
+
+    monkeypatch.setattr(
+        main, "time", types.SimpleNamespace(time=fake_time, sleep=real_time.sleep)
+    )
+    stderr_lines = ["noise\n"] * 45 + [
+        "track 2/4\n",
+        "decrypting track\n",
+        "50%\n",
+        "done: wrote out.m4a\n",
+        "100%\n",
+        "segments: 10%\n",
+        "",
+    ]
+    progress = []
+
+    def fake_popen(cmd, **kwargs):
+        kwargs["stdout"].write("")
+        proc = mock.MagicMock()
+        proc.stderr.readline.side_effect = stderr_lines
+        proc.wait.return_value = 0
+        return proc
+
+    monkeypatch.setattr("main.subprocess.Popen", fake_popen)
+    rc, _stdout, tail = main._run_once(
+        "hiro",
+        "https://music.apple.com/x",
+        lambda state, pct: progress.append((state, pct)),
+    )
+    assert rc == 0
+    assert len(tail) <= 40
+    assert ("Decrypting", 37) in progress
+    assert ("Finishing", 50) in progress
+
+
+def test_summarize_edge_cases():
+    import json
+
+    import main
+
+    result, _out_dir, new, present, errors = main._summarize(0, "not-json", [])
+    assert result is None and new == 0 and present == 0 and errors == []
+
+    summary = main._summarize(
+        0,
+        json.dumps(
+            {
+                "succeeded_count": 2,
+                "failed": ["junk", {"title": "X", "error_type": "E"}],
+            }
+        ),
+        [],
+    )
+    assert summary[2] == 2
+    assert summary[4] == ["X: E"]
+
+    _r, _o, _n, present, errors = main._summarize(1, "", ["boom", "  ", "second"])
+    assert errors == ["boom", "second"]
+    assert present == 0
+
+    _r, _o, _n, present, errors = main._summarize(1, "", ["already exists: x"])
+    assert present == 1 and errors == []
+
+
+def test_write_playlist_m3u8_edge_cases(tmp_path):
+    import main
+
+    main._write_playlist_m3u8(
+        {"collection": {"title": ""}, "succeeded": [], "failed": []}, str(tmp_path)
+    )
+    assert not (tmp_path / "playlists").exists()
+
+    result = {
+        "collection": {"title": "Mix"},
+        "succeeded": ["junk", {"title": "A", "index": 1}],
+        "failed": [
+            {"title": "B", "error": "other"},
+            {"title": "B2", "output": "/srv/b2.m4a", "error": "other"},
+            {
+                "title": "C",
+                "output": "/srv/x.m4a",
+                "error": "already exists",
+                "index": 2,
+            },
+        ],
+    }
+    main._write_playlist_m3u8(result, str(tmp_path))
+    content = (tmp_path / "playlists" / "Mix.m3u8").read_text()
+    assert "#EXTINF:-1,C" in content
+    assert "A" not in content
+
+    blocked = tmp_path / "blocked"
+    blocked.write_text("x")
+    main._write_playlist_m3u8(
+        {
+            "collection": {"title": "Z"},
+            "succeeded": [{"title": "T", "output": "/srv/y.m4a"}],
+        },
+        str(blocked),
+    )
+
+
+def test_hiro_path_which_and_fallback(monkeypatch):
+    import main
+
+    monkeypatch.delenv("HIRO_EXECUTABLE_PATH", raising=False)
+    monkeypatch.setattr(main.shutil, "which", lambda name: "/opt/bin/hiro")
+    assert main._hiro_path() == "/opt/bin/hiro"
+    monkeypatch.setattr(main.shutil, "which", lambda name: None)
+    assert main._hiro_path() == os.path.expanduser("~/.local/bin/hiro")
+
+
+def test_run_hiro_progress_exception_and_unknown_failure(monkeypatch):
+    import main
+
+    client = mock.MagicMock()
+    client.chat_update.side_effect = [RuntimeError("slack down"), None]
+
+    def fake_download(url, on_progress):
+        on_progress("Downloading", 10)
+        return 0, {"output": "/srv/music/x.m4a"}, "/srv/music", 1, 0, [], False
+
+    monkeypatch.setattr("main._download", fake_download)
+    main.run_hiro("https://music.apple.com/x", mock.MagicMock(), client, "C1", "t1")
+    assert client.chat_update.call_count == 2
+
+    client2 = mock.MagicMock()
+    monkeypatch.setattr(
+        "main._download",
+        lambda url, on_progress: (1, None, "/srv/music", 0, 0, [], False),
+    )
+    main.run_hiro("https://music.apple.com/x", mock.MagicMock(), client2, "C1", "t2")
+    assert "unknown error" in client2.chat_update.call_args.kwargs["text"]
+
+    client3 = mock.MagicMock()
+    monkeypatch.setattr(
+        "main._download", mock.MagicMock(side_effect=RuntimeError("boom"))
+    )
+    main.run_hiro("https://music.apple.com/x", mock.MagicMock(), client3, "C1", "t3")
+    assert "unexpected error" in client3.chat_update.call_args.kwargs["text"]
+
+
+def test_run_web_download_branches(monkeypatch):
+    import main
+
+    def job_for(result):
+        job_id = main._new_job("https://music.apple.com/x")
+        monkeypatch.setattr("main._download", lambda url, on_progress: result)
+        main._run_web_download(job_id, "https://music.apple.com/x")
+        with main._jobs_lock:
+            job = dict(main._jobs.pop(job_id))
+        return job
+
+    job = job_for((1, None, "/srv/music", 0, 0, ["X: bad"], False))
+    assert job["done"] and not job["ok"] and job["message"] == "X: bad"
+
+    job = job_for((0, {"output": "/srv/music/x.m4a"}, "/srv/music", 1, 0, [], False))
+    assert job["ok"] and "Files are in /srv/music" in job["message"]
+
+    job = job_for((1, None, "/srv/music", 2, 1, [], False))
+    assert job["ok"] and "2 new, 1 already present" in job["message"]
+
+    job = job_for((1, None, "/srv/music", 0, 0, [], False))
+    assert not job["ok"] and "unknown error" in job["message"]
+
+    job_id = main._new_job("https://music.apple.com/x")
+    monkeypatch.setattr(
+        "main._download", mock.MagicMock(side_effect=RuntimeError("boom"))
+    )
+    main._run_web_download(job_id, "https://music.apple.com/x")
+    with main._jobs_lock:
+        job = dict(main._jobs.pop(job_id))
+    assert job["done"] and not job["ok"] and job["message"] == "boom"
+
+
+def test_search_limit_env_and_perform_search_edges(monkeypatch):
+    import main
+
+    monkeypatch.setenv("SEARCH_RESULT_LIMIT", "2")
+    monkeypatch.setattr(
+        "main._itunes_entity",
+        lambda q, entity, limit: [
+            {
+                "title": f"{entity}-{i}",
+                "artist": "A",
+                "url": f"https://music.apple.com/{entity}/{i}",
+                "artwork": "",
+                "kind": entity,
+            }
+            for i in range(limit + 2)
+        ],
+    )
+    assert len(main.search_itunes("q")) == 2
+
+    say = mock.MagicMock()
+    monkeypatch.setattr(
+        "main.search_itunes",
+        lambda q: [
+            {
+                "title": "T" * 80,
+                "artist": "A",
+                "url": "https://music.apple.com/us/album/a/1",
+                "artwork": "",
+                "kind": "song",
+            }
+        ],
+    )
+    main.perform_search("q", say)
+    option = say.call_args.kwargs["blocks"][1]["elements"][0]["options"][0]
+    assert len(option["text"]["text"]) <= 75
+    assert option["text"]["text"].endswith("...")
+
+    say2 = mock.MagicMock()
+    monkeypatch.setattr("main.search_itunes", lambda q: [])
+    main.perform_search("nothing", say2)
+    assert "No results" in say2.call_args.args[0]
+
+    say3 = mock.MagicMock()
+    monkeypatch.setattr(
+        "main.search_itunes", mock.MagicMock(side_effect=RuntimeError("api down"))
+    )
+    main.perform_search("q", say3)
+    assert "Error performing search" in say3.call_args.args[0]
+
+
+def test_handle_app_mentions_ignores_bot_subtype():
+    from main import handle_app_mentions
+
+    say = mock.MagicMock()
+    handle_app_mentions(
+        {"event": {"text": "hi", "subtype": "bot_message"}},
+        say,
+        mock.MagicMock(),
+        mock.MagicMock(),
+    )
+    say.assert_not_called()
+
+
+def test_web_handler_api_error_branches(monkeypatch):
+    import json
+    import urllib.error
+    import urllib.request
+
+    import pytest
+
+    from main import _WebHandler
+
+    monkeypatch.delenv("DOWNLOADER_TOKEN", raising=False)
+    monkeypatch.setattr("main.search_itunes", lambda q: [])
+    server, base = _serve(_WebHandler)
+
+    def post(path, data, headers=None):
+        req = urllib.request.Request(
+            f"{base}{path}",
+            data=data,
+            headers=headers or {"Content-Type": "application/json"},
+            method="POST",
+        )
+        return urllib.request.urlopen(req)
+
+    try:
+        with pytest.raises(urllib.error.HTTPError) as err:
+            urllib.request.urlopen(f"{base}/api/search")
+        assert err.value.code == 400
+
+        monkeypatch.setattr(
+            "main.search_itunes",
+            mock.MagicMock(side_effect=RuntimeError("itunes down")),
+        )
+        with pytest.raises(urllib.error.HTTPError) as err2:
+            urllib.request.urlopen(f"{base}/api/search?q=x")
+        assert err2.value.code == 502
+
+        monkeypatch.setattr("main.search_itunes", lambda q: [])
+        with pytest.raises(urllib.error.HTTPError) as err3:
+            post("/api/nope", b"{}")
+        assert err3.value.code == 404
+
+        with pytest.raises(urllib.error.HTTPError) as err4:
+            post("/api/download", b"not-json")
+        assert err4.value.code == 400
+
+        with pytest.raises(urllib.error.HTTPError) as err5:
+            post("/api/download", b"x" * 9000)
+        assert err5.value.code == 400
+
+        monkeypatch.setattr("main._notify_slack", lambda text: False)
+        with pytest.raises(urllib.error.HTTPError) as err6:
+            post("/api/notify", json.dumps({"text": "hi"}).encode())
+        assert err6.value.code == 503
+    finally:
+        server.shutdown()
+        server.server_close()
+
+
+def test_save_installation_cleans_up_tmp_on_error(tmp_path, monkeypatch):
+    import pytest
+
+    import main
+
+    monkeypatch.setenv("SLACK_INSTALLATIONS_FILE", str(tmp_path / "installations.json"))
+    monkeypatch.setattr(
+        "main.os.replace", mock.MagicMock(side_effect=OSError("disk full"))
+    )
+    with pytest.raises(OSError):
+        main._save_installation("T1", {"bot_token": "x"})
+    assert list(tmp_path.iterdir()) == []
+
+    monkeypatch.setattr(
+        "main.os.unlink", mock.MagicMock(side_effect=OSError("no perms"))
+    )
+    with pytest.raises(OSError):
+        main._save_installation("T2", {"bot_token": "y"})
+
+
+def test_authorize_missing_token_raises(tmp_path, monkeypatch):
+    import pytest
+
+    import main
+
+    monkeypatch.setenv("SLACK_INSTALLATIONS_FILE", str(tmp_path / "missing.json"))
+    monkeypatch.setattr(main, "_workspace_tokens", lambda: {})
+    context = mock.MagicMock(team_id="T404", enterprise_id="E1")
+    with pytest.raises(ValueError, match="T404"):
+        main._authorize(context)
+
+
+def test_notify_slack_failure_returns_false(monkeypatch):
+    import main
+
+    monkeypatch.setenv("SLACK_NOTIFY_USER", "U1")
+    monkeypatch.setattr(main, "_slack_tokens", lambda: ["a", "b"])
+
+    class FailingClient:
+        def __init__(self, token=None):
+            self.token = token
+
+        def chat_postMessage(self, **kwargs):
+            raise RuntimeError("slack down")
+
+    monkeypatch.setattr(main, "WebClient", FailingClient)
+    assert main._notify_slack("hello") is False
+
+
+def test_valid_apple_url_handles_malformed():
+    from main import _valid_apple_url
+
+    assert not _valid_apple_url("https://[bad")
+
+
+def test_tailscale_command_runs_with_timeout(monkeypatch):
+    import main
+
+    fake_run = mock.MagicMock(return_value="ok")
+    monkeypatch.setattr("main.subprocess.run", fake_run)
+    assert main._tailscale_command("status", "--json") == "ok"
+    fake_run.assert_called_once_with(
+        ["tailscale", "status", "--json"],
+        capture_output=True,
+        text=True,
+        timeout=30,
+    )
+
+
+def test_start_server_uses_default_tls_dir_when_env_unset(tmp_path, monkeypatch):
+    import main
+
+    cert, key = _openssl_cert(tmp_path)
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.delenv("SLACK_OAUTH_CERT", raising=False)
+    monkeypatch.delenv("SLACK_OAUTH_KEY", raising=False)
+    monkeypatch.setattr(main, "_TLS_RENEWALS", {})
+    monkeypatch.setattr(main, "_tailscale_fqdn", lambda: "host.ts.net")
+    tls_dir = tmp_path / ".config/music-bot/tls"
+    created = []
+
+    def fake_ensure(fqdn, cert_file, key_file):
+        created.append((fqdn, cert_file, key_file))
+        tls_dir.mkdir(parents=True, exist_ok=True)
+        (tls_dir / f"{fqdn}.crt").write_bytes(cert.read_bytes())
+        (tls_dir / f"{fqdn}.key").write_bytes(key.read_bytes())
+
+    monkeypatch.setattr("main._ensure_tailscale_cert", fake_ensure)
+    server = main._start_server(main._WebHandler, 0, "127.0.0.1", "Web")
+    try:
+        assert created == [
+            (
+                "host.ts.net",
+                str(tls_dir / "host.ts.net.crt"),
+                str(tls_dir / "host.ts.net.key"),
+            )
+        ]
+        assert server.tls_context is not None
+    finally:
+        server.shutdown()
+        server.server_close()

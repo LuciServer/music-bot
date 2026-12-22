@@ -6,7 +6,7 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "test": "node --test lib/*.test.ts",
+    "test": "node --import ./scripts/test-register.mjs --test lib/*.test.ts",
     "typecheck": "tsc --noEmit",
     "seed-admin": "node scripts/seed-admin.ts",
     "format": "prettier --check .",
@@ -14,7 +14,7 @@
     "format:check": "prettier --check .",
     "test:e2e": "playwright test",
     "test:e2e:install": "playwright install chromium",
-    "test:coverage": "node --test --experimental-test-coverage --test-coverage-lines=70 --test-coverage-branches=70 --test-coverage-functions=70 lib/*.test.ts"
+    "test:coverage": "node --import ./scripts/test-register.mjs --test --experimental-test-coverage --test-coverage-lines=70 --test-coverage-branches=70 --test-coverage-functions=70 lib/*.test.ts"
   },
   "dependencies": {
     "class-variance-authority": "^0.7.1",

@@ -35,8 +35,9 @@ const AUTH_PATH =
 const STOREFRONT = (process.env.APPLE_STOREFRONT || 'us').toLowerCase();
 const CACHE_TTL_MS = Number(process.env.APPLE_CACHE_TTL_MS || 5 * 60_000);
 
-const WEB_ORIGIN = 'https://music.apple.com';
-const AMP_ORIGIN = 'https://amp-api.music.apple.com';
+const WEB_ORIGIN = process.env.APPLE_WEB_ORIGIN || 'https://music.apple.com';
+const AMP_ORIGIN =
+  process.env.APPLE_AMP_ORIGIN || 'https://amp-api.music.apple.com';
 const JS_URI = /\/((?:assets\/)?index[~-][^/"\s]+\.js)/;
 const TOKEN = /"(eyJ[A-Za-z0-9_-]+\.eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+)"/;
 

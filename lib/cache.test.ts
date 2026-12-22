@@ -63,3 +63,25 @@ test('invalidateCache removes matching prefixes only', async () => {
     'fresh'
   );
 });
+
+test('cacheSet evicts the oldest entries above MAX_ENTRIES', () => {
+  type GlobalCache = typeof globalThis & {
+    __musicWebCache?: Map<string, { value: unknown; expires: number }>;
+  };
+  const g = globalThis as GlobalCache;
+  const previous = g.__musicWebCache;
+  const map = new Map<string, { value: unknown; expires: number }>();
+  const future = Date.now() + 60_000;
+  for (let i = 0; i < 5000; i++) {
+    map.set(`cap:${i}`, { value: i, expires: future });
+  }
+  g.__musicWebCache = map;
+  try {
+    cacheSet('cap:new', 'v', 60_000);
+    assert.equal(map.size, 5000);
+    assert.equal(map.has('cap:0'), false);
+    assert.equal(map.has('cap:new'), true);
+  } finally {
+    g.__musicWebCache = previous;
+  }
+});

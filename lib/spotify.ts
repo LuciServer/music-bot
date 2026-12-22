@@ -1,4 +1,8 @@
 const SPOTIFY_ID = /^[A-Za-z0-9]{22}$/;
+
+function spotifyBase(envName: string, fallback: string): string {
+  return (process.env[envName] || fallback).replace(/\/+$/, '');
+}
 const TRACK_LIMIT = 200;
 const EMBED_TRACK_LIMIT = 50;
 
@@ -46,7 +50,11 @@ async function clientCredentialsToken(): Promise<string | null> {
   if (tokenCache && tokenCache.expires > Date.now() + 30_000) {
     return tokenCache.token;
   }
-  const res = await fetch('https://accounts.spotify.com/api/token', {
+  const accounts = spotifyBase(
+    'SPOTIFY_ACCOUNTS_URL',
+    'https://accounts.spotify.com'
+  );
+  const res = await fetch(`${accounts}/api/token`, {
     method: 'POST',
     headers: {
       Authorization:
@@ -90,12 +98,10 @@ export function spotifyApiUrl(raw: unknown): string | null {
   if (typeof raw !== 'string' || !raw) return null;
   try {
     const url = new URL(raw);
-    if (
-      url.protocol !== 'https:' ||
-      url.hostname.toLowerCase() !== 'api.spotify.com'
-    ) {
-      return null;
-    }
+    const base = new URL(
+      spotifyBase('SPOTIFY_API_URL', 'https://api.spotify.com')
+    );
+    if (url.origin !== base.origin) return null;
     return url.toString();
   } catch {
     return null;
@@ -108,7 +114,8 @@ async function fetchViaApi(
 ): Promise<SpotifyPlaylist> {
   const fields =
     'name,description,tracks.total,tracks.items(track(name,type,artists(name))),tracks.next';
-  const first = `https://api.spotify.com/v1/playlists/${id}?limit=100&fields=${encodeURIComponent(fields)}`;
+  const api = spotifyBase('SPOTIFY_API_URL', 'https://api.spotify.com');
+  const first = `${api}/v1/playlists/${id}?limit=100&fields=${encodeURIComponent(fields)}`;
   const res = await fetch(first, {
     headers: { Authorization: `Bearer ${token}` },
     cache: 'no-store',
@@ -138,7 +145,8 @@ async function fetchViaApi(
 }
 
 async function fetchViaEmbed(id: string): Promise<SpotifyPlaylist> {
-  const res = await fetch(`https://open.spotify.com/embed/playlist/${id}`, {
+  const embed = spotifyBase('SPOTIFY_EMBED_URL', 'https://open.spotify.com');
+  const res = await fetch(`${embed}/embed/playlist/${id}`, {
     headers: { 'user-agent': 'Mozilla/5.0' },
     cache: 'no-store',
   });
