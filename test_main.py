@@ -2179,3 +2179,164 @@ def test_install_script_syntax():
         [bash, "-n", str(script)], capture_output=True, text=True, check=False
     )
     assert result.returncode == 0, result.stderr
+
+
+def _docker_usable():
+    import shutil
+    import subprocess
+
+    if not shutil.which("docker"):
+        return False
+    result = subprocess.run(
+        ["docker", "info"], capture_output=True, text=True, check=False
+    )
+    return result.returncode == 0
+
+
+def test_install_script_requires_root():
+    import subprocess
+    from pathlib import Path
+
+    import pytest
+
+    if os.geteuid() == 0:
+        pytest.skip("running as root")
+    script = Path(__file__).with_name("install.sh")
+    result = subprocess.run(
+        ["bash", str(script)], capture_output=True, text=True, check=False
+    )
+    assert result.returncode == 1
+    assert "Please run as root" in result.stdout
+
+
+def _write_install_test_files(tmp_path, with_env=True, with_tools=True):
+    import shutil
+    from pathlib import Path
+
+    repo = Path(__file__).parent
+    shutil.copy(repo / "install.sh", tmp_path / "install.sh")
+    if with_env:
+        (tmp_path / ".env").write_text("MUSIC_DIR=/srv/music\n")
+    stubs = tmp_path / "stubs"
+    stubs.mkdir(exist_ok=True)
+    sudo = stubs / "sudo"
+    sudo.write_text(
+        "#!/bin/sh\n"
+        'while [ "$#" -gt 0 ]; do\n'
+        '  case "$1" in\n'
+        "    -u) shift 2 ;;\n"
+        "    -E|-H) shift ;;\n"
+        "    --) shift; break ;;\n"
+        "    *) break ;;\n"
+        "  esac\n"
+        "done\n"
+        'exec "$@"\n'
+    )
+    sudo.chmod(0o755)
+    systemctl = stubs / "systemctl"
+    systemctl.write_text('#!/bin/sh\necho "$@" >> /repo/systemctl.log\nexit 0\n')
+    systemctl.chmod(0o755)
+    if with_tools:
+        fakebin = tmp_path / "fakebin"
+        fakebin.mkdir(exist_ok=True)
+        for name in ("uv", "hiro"):
+            tool = fakebin / name
+            tool.write_text("#!/bin/sh\nexit 0\n")
+            tool.chmod(0o755)
+
+
+def _run_install_container(tmp_path, path, command, timeout=180):
+    import subprocess
+
+    return subprocess.run(
+        [
+            "docker",
+            "run",
+            "--rm",
+            "-v",
+            f"{tmp_path}:/repo",
+            "-w",
+            "/repo",
+            "-e",
+            "SUDO_USER=root",
+            "-e",
+            "USER=root",
+            "-e",
+            f"PATH={path}",
+            "debian:13",
+            "bash",
+            "-c",
+            command,
+        ],
+        capture_output=True,
+        text=True,
+        timeout=timeout,
+        check=False,
+    )
+
+
+def test_install_script_container_success(tmp_path):
+    """Run install.sh as real root in a container and inspect its output."""
+    import pytest
+
+    if not _docker_usable():
+        pytest.skip("docker not available")
+    _write_install_test_files(tmp_path)
+    path = (
+        "/repo/stubs:/repo/fakebin:/usr/local/sbin:/usr/local/bin:"
+        "/usr/sbin:/usr/bin:/sbin:/bin"
+    )
+    result = _run_install_container(
+        tmp_path,
+        path,
+        "bash /repo/install.sh && "
+        "cat /etc/systemd/system/music-bot.service && "
+        "stat -c %U:%G /srv/music",
+    )
+    output = result.stdout + result.stderr
+    assert result.returncode == 0, output
+    assert "All prerequisites met" in result.stdout
+    assert "MusicBot installed and running" in result.stdout
+    assert "hiro is not logged in yet" in result.stdout
+    assert "Description=MusicBot Slack Service" in result.stdout
+    assert "User=root" in result.stdout
+    assert "WorkingDirectory=/repo" in result.stdout
+    assert "ExecStart=/root/.local/bin/uv run main.py" in result.stdout
+    assert "Restart=always" in result.stdout
+    assert "RestartSec=5" in result.stdout
+    assert "EnvironmentFile=/repo/.env" in result.stdout
+    assert "WantedBy=multi-user.target" in result.stdout
+    assert "\nroot:root\n" in result.stdout
+    log = (tmp_path / "systemctl.log").read_text().splitlines()
+    assert log == ["daemon-reload", "enable music-bot", "start music-bot"]
+
+
+def test_install_script_container_failures(tmp_path):
+    """Missing uv, hiro, and .env each stop the installer with exit 1."""
+    import pytest
+
+    if not _docker_usable():
+        pytest.skip("docker not available")
+    _write_install_test_files(tmp_path)
+    no_tools = (
+        "/repo/stubs:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
+    )
+    with_tools = (
+        "/repo/stubs:/repo/fakebin:/usr/local/sbin:/usr/local/bin:"
+        "/usr/sbin:/usr/bin:/sbin:/bin"
+    )
+
+    missing_uv = _run_install_container(tmp_path, no_tools, "bash /repo/install.sh")
+    assert missing_uv.returncode == 1
+    assert "'uv' is not installed" in missing_uv.stdout
+
+    (tmp_path / ".env").unlink()
+    missing_env = _run_install_container(tmp_path, with_tools, "bash /repo/install.sh")
+    assert missing_env.returncode == 1
+    assert ".env file not found" in missing_env.stdout
+
+    (tmp_path / ".env").write_text("MUSIC_DIR=/srv/music\n")
+    (tmp_path / "fakebin" / "hiro").unlink()
+    missing_hiro = _run_install_container(tmp_path, with_tools, "bash /repo/install.sh")
+    assert missing_hiro.returncode == 1
+    assert "'hiro' is not installed" in missing_hiro.stdout
