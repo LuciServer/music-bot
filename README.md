@@ -160,6 +160,11 @@ Playlist sharing: admins see a **Share playlist** panel on a playlist page and c
 access for any user (`GET/POST /api/playlists/<id>/access`). Shared users see/open/download that
 playlist (read-only; add/delete remains owner/admin).
 
+Playlist ZIP download: each playlist page has a **Download ZIP** button
+(`GET /api/playlists/<id>/download`) that streams a zip containing the tracks available in
+`MUSIC_DIR`, a `<playlist name>.m3u8` playlist file pointing at them, and `missing.txt` when some
+tracks have not been downloaded yet.
+
 Device download: a **Save** icon next to song download buttons streams the already-downloaded file
 from `MUSIC_DIR` (`/mnt/storage/apple-music`) through authenticated `GET /api/file?title=&artist=`
 as a browser attachment (resolved by normalized `artist - title` filename, rescanned on miss; 30s

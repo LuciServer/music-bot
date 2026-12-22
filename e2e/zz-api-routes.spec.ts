@@ -707,3 +707,96 @@ test.describe('remaining UI components and pages', () => {
     ).toBeVisible();
   });
 });
+
+test.describe('playlist zip download', () => {
+  test('route streams zip with m3u8, files and missing list; UI button downloads', async ({
+    page,
+    request,
+  }) => {
+    expect(
+      (await request.get('/api/playlists/p-admin/download')).status()
+    ).toBe(401);
+    await loginAs(page, E2E_ADMIN.username, E2E_ADMIN.password);
+    await resetFake(page);
+    await page.request.get('/api/playlists/p-admin?refresh=1');
+
+    const res = await page.request.get('/api/playlists/p-admin/download');
+    expect(res.status()).toBe(200);
+    expect(res.headers()['content-type']).toBe('application/zip');
+    const disposition = res.headers()['content-disposition'];
+    expect(disposition).toContain('filename="Admin Private.zip"');
+    expect(disposition).toContain("filename*=UTF-8''Admin%20Private.zip");
+    const buffer = Buffer.from(await res.body());
+    expect(buffer.subarray(0, 4).toString('hex')).toBe('504b0304');
+    expect(buffer.includes(Buffer.from('Admin Private.m3u8'))).toBe(true);
+    expect(buffer.includes(Buffer.from('Test Artist - Test Track.m4a'))).toBe(
+      true
+    );
+    expect(buffer.includes(Buffer.from('#EXTM3U'))).toBe(true);
+    expect(
+      buffer.includes(Buffer.from('#EXTINF:180,Test Artist - Test Track'))
+    ).toBe(true);
+
+    const created = await page.request.post('/api/playlists', {
+      data: { name: 'Zip Mix' },
+    });
+    const mixedId = (await created.json()).id as string;
+    await page.request.post(`/api/playlists/${mixedId}/tracks`, {
+      data: { songId: '1001' },
+    });
+    await page.request.post(`/api/playlists/${mixedId}/tracks`, {
+      data: { songId: '1003' },
+    });
+    const mixed = await page.request.get(`/api/playlists/${mixedId}/download`);
+    expect(mixed.status()).toBe(200);
+    const mixedBuffer = Buffer.from(await mixed.body());
+    expect(mixedBuffer.includes(Buffer.from('Zip Mix.m3u8'))).toBe(true);
+    expect(
+      mixedBuffer.includes(Buffer.from('Test Artist - Test Track.m4a'))
+    ).toBe(true);
+    expect(mixedBuffer.includes(Buffer.from('missing.txt'))).toBe(true);
+    expect(mixedBuffer.includes(Buffer.from('Test Artist - Album Track'))).toBe(
+      true
+    );
+    expect(mixedBuffer.includes(Buffer.from('Album Track.m4a'))).toBe(false);
+    await page.request.delete(`/api/playlists/${mixedId}`);
+
+    expect(
+      (await page.request.get('/api/playlists/p-unknown/download')).status()
+    ).toBe(502);
+
+    await logout(page);
+    await loginAs(page, E2E_USER.username, E2E_USER.password);
+    expect(
+      (await page.request.get('/api/playlists/p-admin/download')).status()
+    ).toBe(403);
+    const noFiles = await page.request.get('/api/playlists/p-shared/download');
+    expect(noFiles.status()).toBe(404);
+    expect((await noFiles.json()).error).toContain('No playlist tracks found');
+    await page.goto('/playlists/p-shared');
+    await expect(
+      page.getByRole('heading', { name: 'Shared With Member' })
+    ).toBeVisible();
+    await page.getByRole('button', { name: 'Download playlist ZIP' }).click();
+    await expect(
+      page.getByText('No playlist tracks found on server (download them first)')
+    ).toBeVisible();
+
+    await logout(page);
+    await loginAs(page, E2E_ADMIN.username, E2E_ADMIN.password);
+    await page.request.get('/api/playlists/p-admin?refresh=1');
+    await page.goto('/playlists/p-admin');
+    const [download] = await Promise.all([
+      page.waitForEvent('download'),
+      page.getByRole('button', { name: 'Download playlist ZIP' }).click(),
+    ]);
+    expect(download.suggestedFilename()).toBe('Admin Private.zip');
+    const downloadedPath = await download.path();
+    const zipBuffer = fs.readFileSync(downloadedPath);
+    expect(zipBuffer.subarray(0, 4).toString('hex')).toBe('504b0304');
+    expect(zipBuffer.includes(Buffer.from('Admin Private.m3u8'))).toBe(true);
+    expect(
+      zipBuffer.includes(Buffer.from('Test Artist - Test Track.m4a'))
+    ).toBe(true);
+  });
+});
