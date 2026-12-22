@@ -1082,3 +1082,137 @@ def test_web_token_protects_job_and_notify(monkeypatch):
     finally:
         server.shutdown()
         server.server_close()
+
+
+def test_tailscale_fqdn_and_ip_helpers(monkeypatch):
+    import main
+
+    def fake_ok(*args):
+        if args[0] == "status":
+            return mock.MagicMock(
+                returncode=0, stdout='{"Self": {"DNSName": "host.tail.ts.net."}}'
+            )
+        return mock.MagicMock(returncode=0, stdout="100.64.0.1\n100.64.0.2\n")
+
+    monkeypatch.setattr("main._tailscale_command", fake_ok)
+    assert main._tailscale_fqdn() == "host.tail.ts.net"
+    assert main._tailscale_ip() == "100.64.0.1"
+
+    monkeypatch.setattr(
+        "main._tailscale_command",
+        lambda *args: mock.MagicMock(returncode=1, stdout="", stderr="down"),
+    )
+    assert main._tailscale_fqdn() is None
+    assert main._tailscale_ip() is None
+
+    monkeypatch.setattr(
+        "main._tailscale_command",
+        lambda *args: mock.MagicMock(returncode=0, stdout="not json"),
+    )
+    assert main._tailscale_fqdn() is None
+
+    def boom(*args):
+        raise OSError("tailscale missing")
+
+    monkeypatch.setattr("main._tailscale_command", boom)
+    assert main._tailscale_fqdn() is None
+    assert main._tailscale_ip() is None
+
+
+def test_ensure_tailscale_cert_creates_dirs_and_supports_relative_path(
+    tmp_path, monkeypatch
+):
+    import main
+
+    monkeypatch.chdir(tmp_path)
+
+    def fake_ts(*args):
+        assert args[0] == "cert"
+        cert_file, key_file = args[2], args[4]
+        with open(cert_file, "w", encoding="utf-8") as handle:
+            handle.write("cert")
+        with open(key_file, "w", encoding="utf-8") as handle:
+            handle.write("key")
+        return mock.MagicMock(returncode=0, stdout="", stderr="")
+
+    monkeypatch.setattr("main._tailscale_command", fake_ts)
+    main._ensure_tailscale_cert(
+        "host.ts.net", "nested/dir/cert.pem", "nested/dir/key.pem"
+    )
+    assert (tmp_path / "nested/dir/cert.pem").exists()
+    main._ensure_tailscale_cert("host.ts.net", "cert.pem", "key.pem")
+    assert (tmp_path / "cert.pem").exists()
+
+
+def test_ensure_tailscale_cert_raises_with_tailscale_error(tmp_path, monkeypatch):
+    import pytest
+
+    import main
+
+    monkeypatch.setattr(
+        "main._tailscale_command",
+        lambda *args: mock.MagicMock(
+            returncode=1, stdout="", stderr="operator not allowed"
+        ),
+    )
+    with pytest.raises(RuntimeError, match="operator not allowed"):
+        main._ensure_tailscale_cert(
+            "host.ts.net", str(tmp_path / "c.crt"), str(tmp_path / "c.key")
+        )
+
+
+def test_cert_renewal_shares_one_thread_and_reloads_contexts(monkeypatch):
+    import main
+
+    monkeypatch.setattr(main, "_TLS_RENEWALS", {})
+    threads = []
+
+    class FakeThread:
+        def __init__(self, target=None, args=(), daemon=None, **kwargs):
+            threads.append((target, args))
+
+        def start(self):
+            pass
+
+    monkeypatch.setattr(main.threading, "Thread", FakeThread)
+    first = mock.MagicMock()
+    second = mock.MagicMock()
+    main._start_cert_renewal("host", "/tmp/c.crt", "/tmp/c.key", first)
+    main._start_cert_renewal("host", "/tmp/c.crt", "/tmp/c.key", second)
+
+    assert len(threads) == 1
+    assert main._TLS_RENEWALS[("host", "/tmp/c.crt", "/tmp/c.key")] == [first, second]
+
+    calls = []
+    monkeypatch.setattr(
+        "main._ensure_tailscale_cert",
+        lambda fqdn, cert, key: calls.append((fqdn, cert, key)),
+    )
+    assert main._renew_certs_once("host", "/tmp/c.crt", "/tmp/c.key") is True
+    assert calls == [("host", "/tmp/c.crt", "/tmp/c.key")]
+    first.load_cert_chain.assert_called_once_with(
+        certfile="/tmp/c.crt", keyfile="/tmp/c.key"
+    )
+    second.load_cert_chain.assert_called_once_with(
+        certfile="/tmp/c.crt", keyfile="/tmp/c.key"
+    )
+    assert main._renew_certs_once("other", "/tmp/x.crt", "/tmp/x.key") is False
+
+
+def test_cert_renewal_failure_keeps_contexts_for_retry(monkeypatch):
+    import pytest
+
+    import main
+
+    monkeypatch.setattr(main, "_TLS_RENEWALS", {})
+    monkeypatch.setattr(main.threading, "Thread", lambda **kwargs: mock.MagicMock())
+    context = mock.MagicMock()
+    main._start_cert_renewal("host", "/tmp/c.crt", "/tmp/c.key", context)
+    monkeypatch.setattr(
+        "main._ensure_tailscale_cert",
+        mock.MagicMock(side_effect=RuntimeError("denied")),
+    )
+    with pytest.raises(RuntimeError, match="denied"):
+        main._renew_certs_once("host", "/tmp/c.crt", "/tmp/c.key")
+    context.load_cert_chain.assert_not_called()
+    assert main._TLS_RENEWALS[("host", "/tmp/c.crt", "/tmp/c.key")] == [context]

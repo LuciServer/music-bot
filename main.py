@@ -936,12 +936,13 @@ class _TLSServer(ThreadingHTTPServer):
         super().process_request_thread(request, client_address)
 
 
-_TLS_LOCK = threading.Lock()
+_TLS_LOCK = threading.RLock()
+_TLS_RENEWALS: dict[tuple[str, str, str], list[ssl.SSLContext]] = {}
 
 
 def _ensure_tailscale_cert(fqdn, cert_file, key_file):
     with _TLS_LOCK:
-        os.makedirs(os.path.dirname(cert_file), exist_ok=True)
+        os.makedirs(os.path.dirname(cert_file) or ".", exist_ok=True)
         result = _tailscale_command(
             "cert", "--cert-file", cert_file, "--key-file", key_file, fqdn
         )
@@ -949,13 +950,34 @@ def _ensure_tailscale_cert(fqdn, cert_file, key_file):
         raise RuntimeError((result.stderr or result.stdout).strip())
 
 
+def _renew_certs_once(fqdn, cert_file, key_file):
+    """Fetch the cert once and reload every SSLContext sharing those files."""
+    key = (fqdn, cert_file, key_file)
+    with _TLS_LOCK:
+        contexts = list(_TLS_RENEWALS.get(key) or [])
+        if not contexts:
+            return False
+        _ensure_tailscale_cert(fqdn, cert_file, key_file)
+        for context in contexts:
+            context.load_cert_chain(certfile=cert_file, keyfile=key_file)
+        return True
+
+
 def _start_cert_renewal(fqdn, cert_file, key_file, context):
+    key = (fqdn, cert_file, key_file)
+    with _TLS_LOCK:
+        contexts = _TLS_RENEWALS.get(key)
+        if contexts is not None:
+            contexts.append(context)
+            return
+        _TLS_RENEWALS[key] = [context]
+
     def renew():
         while True:
             time.sleep(12 * 3600)
             try:
-                _ensure_tailscale_cert(fqdn, cert_file, key_file)
-                context.load_cert_chain(certfile=cert_file, keyfile=key_file)
+                if not _renew_certs_once(fqdn, cert_file, key_file):
+                    return
                 logger.info("TLS certificate renewed")
             except Exception as exc:
                 logger.warning(f"TLS renewal failed: {exc}")
@@ -974,13 +996,14 @@ def _start_server(handler, port, host, label):
         key_file = os.path.join(tls_dir, f"{fqdn}.key")
     if cert_file and key_file:
         try:
-            if fqdn:
-                try:
-                    _ensure_tailscale_cert(fqdn, cert_file, key_file)
-                except Exception as exc:
-                    logger.warning(f"{label} tailscale cert fetch failed: {exc}")
-            context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
-            context.load_cert_chain(certfile=cert_file, keyfile=key_file)
+            with _TLS_LOCK:
+                if fqdn:
+                    try:
+                        _ensure_tailscale_cert(fqdn, cert_file, key_file)
+                    except Exception as exc:
+                        logger.warning(f"{label} tailscale cert fetch failed: {exc}")
+                context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+                context.load_cert_chain(certfile=cert_file, keyfile=key_file)
             server.tls_context = context
             if fqdn:
                 _start_cert_renewal(fqdn, cert_file, key_file, context)
