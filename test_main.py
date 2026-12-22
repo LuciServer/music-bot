@@ -599,7 +599,7 @@ def test_valid_apple_url():
 
 
 def test_web_search_and_download(monkeypatch):
-    """Web UI serves the page, searches, rejects bad URLs, and tracks job progress."""
+    """The API serves search, rejects bad URLs, and tracks job progress."""
     import json
     import threading
     import time
@@ -609,6 +609,7 @@ def test_web_search_and_download(monkeypatch):
 
     from main import _WebHandler
 
+    monkeypatch.delenv("DOWNLOADER_TOKEN", raising=False)
     monkeypatch.setattr(
         "main.search_itunes",
         lambda q: [
@@ -632,11 +633,11 @@ def test_web_search_and_download(monkeypatch):
     thread.start()
     base = f"http://127.0.0.1:{server.server_address[1]}"
     try:
-        with urllib.request.urlopen(f"{base}/") as res:
-            page = res.read()
-            assert b'id="search-form"' in page
-            assert b"--lemon" in page
-            assert b"{{shared_css}}" not in page
+        try:
+            urllib.request.urlopen(f"{base}/")
+            raise AssertionError("expected 404 for removed web UI")
+        except urllib.error.HTTPError as err:
+            assert err.code == 404
 
         with urllib.request.urlopen(f"{base}/api/search?q=daft") as res:
             assert json.load(res)["results"][0]["title"] == "Song"
@@ -685,7 +686,7 @@ def test_web_search_and_download(monkeypatch):
         server.server_close()
 
 
-def test_tls_server_does_not_block_accept_on_stalled_handshake(tmp_path):
+def test_tls_server_does_not_block_accept_on_stalled_handshake(tmp_path, monkeypatch):
     """An idle TCP connection must not stall HTTPS requests to other clients."""
     import shutil
     import socket
@@ -697,6 +698,9 @@ def test_tls_server_does_not_block_accept_on_stalled_handshake(tmp_path):
     import pytest
 
     from main import _TLSServer, _WebHandler
+
+    monkeypatch.delenv("DOWNLOADER_TOKEN", raising=False)
+    monkeypatch.setattr("main.search_itunes", lambda q: [])
 
     if not shutil.which("openssl"):
         pytest.skip("openssl not available")
@@ -734,10 +738,12 @@ def test_tls_server_does_not_block_accept_on_stalled_handshake(tmp_path):
     client_ctx.verify_mode = ssl.CERT_NONE
     try:
         with urllib.request.urlopen(
-            f"https://127.0.0.1:{port}/", context=client_ctx, timeout=3
+            f"https://127.0.0.1:{port}/api/search?q=x",
+            context=client_ctx,
+            timeout=3,
         ) as res:
             assert res.status == 200
-            assert b'id="search-form"' in res.read()
+            assert b'"results"' in res.read()
     finally:
         idle.close()
         server.shutdown()
@@ -871,10 +877,11 @@ def test_web_api_requires_downloader_token(monkeypatch):
     threading.Thread(target=server.serve_forever, daemon=True).start()
     base = f"http://127.0.0.1:{server.server_address[1]}"
     try:
-        with urllib.request.urlopen(f"{base}/") as res:
-            page = res.read()
-            assert b"{{downloader_token}}" not in page
-            assert b'"s3cret"' in page
+        try:
+            urllib.request.urlopen(f"{base}/")
+            raise AssertionError("expected 404 for removed web UI")
+        except urllib.error.HTTPError as err:
+            assert err.code == 404
 
         try:
             urllib.request.urlopen(f"{base}/api/search?q=x")

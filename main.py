@@ -792,8 +792,8 @@ class _WebHandler(BaseHTTPRequestHandler):
         token = os.environ.get("DOWNLOADER_TOKEN")
         if not token:
             return True
-        header = (self.headers.get("Authorization") or "").encode("utf-8", "replace")
         expected = f"Bearer {token}".encode("utf-8")
+        header = (self.headers.get("Authorization") or "").encode("utf-8", "replace")
         return secrets.compare_digest(header, expected)
 
     def _send(self, status, body, content_type, headers=None):
@@ -811,11 +811,7 @@ class _WebHandler(BaseHTTPRequestHandler):
 
     def do_GET(self):
         parsed = urllib.parse.urlparse(self.path)
-        if parsed.path == "/":
-            token = os.environ.get("DOWNLOADER_TOKEN") or ""
-            page = _render_page("web.html", downloader_token=json.dumps(token))
-            self._send(200, page, "text/html; charset=utf-8")
-        elif parsed.path == "/api/search":
+        if parsed.path == "/api/search":
             if not self._authorized():
                 self._json(401, {"error": "unauthorized"})
                 return
