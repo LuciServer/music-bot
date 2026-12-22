@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { cacheSet, invalidateCache, withCache } from './cache.ts';
+import { cacheGet, cacheSet, invalidateCache, withCache } from './cache.ts';
 
 test('withCache caches loader result and refresh bypasses it', async () => {
   const key = 'test:hit';
@@ -21,6 +21,33 @@ test('withCache refetches after expiry', async () => {
 
   assert.equal(await withCache(key, -1, loader), 1);
   assert.equal(await withCache(key, 60_000, loader), 2);
+});
+
+test('withCache dedupes concurrent loads for the same key', async () => {
+  const key = 'test:inflight';
+  let calls = 0;
+  const loader = async () => {
+    calls++;
+    await new Promise(resolve => setTimeout(resolve, 10));
+    return calls;
+  };
+
+  const [a, b] = await Promise.all([
+    withCache(key, 60_000, loader),
+    withCache(key, 60_000, loader),
+  ]);
+
+  assert.equal(calls, 1);
+  assert.equal(a, 1);
+  assert.equal(b, 1);
+});
+
+test('cacheSet prunes expired entries', () => {
+  cacheSet('test:expired', 'old', -1);
+  cacheSet('test:fresh', 'new', 60_000);
+
+  assert.equal(cacheGet('test:expired'), undefined);
+  assert.equal(cacheGet('test:fresh'), 'new');
 });
 
 test('invalidateCache removes matching prefixes only', async () => {

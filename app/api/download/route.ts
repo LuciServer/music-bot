@@ -1,7 +1,8 @@
+import crypto from 'node:crypto';
 import { NextRequest, NextResponse } from 'next/server';
 import { authorize } from '@/lib/auth';
 import { startDownload } from '@/lib/downloader';
-import { createDownload } from '@/lib/downloads';
+import { createDownload, deleteDownload } from '@/lib/downloads';
 
 export async function POST(request: NextRequest) {
   const { user, response } = await authorize(request);
@@ -14,15 +15,29 @@ export async function POST(request: NextRequest) {
       kind?: unknown;
     };
     if (typeof body.url !== 'string') throw new Error('missing url');
-    const id = await startDownload(body.url);
-    await createDownload({
-      jobId: id,
+    const url = body.url;
+    const data = {
       ownerId: user.id,
-      url: body.url,
+      url,
       title: body.title ? String(body.title) : undefined,
       artist: body.artist ? String(body.artist) : undefined,
       kind: body.kind ? String(body.kind) : undefined,
-    });
+    };
+    const id = crypto.randomUUID();
+    await createDownload({ jobId: id, ...data });
+    let startedId: string;
+    try {
+      startedId = await startDownload(url, id);
+    } catch (err) {
+      await deleteDownload(id).catch(() => {});
+      throw err;
+    }
+    if (startedId && startedId !== id) {
+      // Older downloader ignored the supplied id; re-key the record to track it.
+      await deleteDownload(id).catch(() => {});
+      await createDownload({ jobId: startedId, ...data });
+      return NextResponse.json({ id: startedId }, { status: 202 });
+    }
     return NextResponse.json({ id }, { status: 202 });
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);

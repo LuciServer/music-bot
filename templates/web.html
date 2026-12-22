@@ -120,6 +120,12 @@
 </div>
 <script>
 (function () {
+  var TOKEN = {{downloader_token}};
+  function authHeaders(extra) {
+    var headers = extra || {};
+    if (TOKEN) headers.Authorization = 'Bearer ' + TOKEN;
+    return headers;
+  }
   var form = document.getElementById('search-form');
   var input = document.getElementById('q');
   var results = document.getElementById('results');
@@ -166,7 +172,9 @@
     statusEl.textContent = 'Searching\u2026';
     results.textContent = '';
     try {
-      var res = await fetch('/api/search?q=' + encodeURIComponent(q));
+      var res = await fetch('/api/search?q=' + encodeURIComponent(q), {
+        headers: authHeaders()
+      });
       var data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Search failed');
       if (!data.results.length) {
@@ -223,7 +231,7 @@
     try {
       var res = await fetch('/api/download', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: authHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify({ url: item.url })
       });
       var data = await res.json();
@@ -238,7 +246,9 @@
   function poll(id) {
     pollTimer = setInterval(async function () {
       try {
-        var res = await fetch('/api/job/' + encodeURIComponent(id));
+        var res = await fetch('/api/job/' + encodeURIComponent(id), {
+          headers: authHeaders()
+        });
         var job = await res.json();
         if (!res.ok) throw new Error(job.error || 'Lost job');
         jobState.textContent = job.state;

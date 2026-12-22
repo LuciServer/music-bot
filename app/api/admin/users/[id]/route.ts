@@ -42,7 +42,7 @@ export async function PATCH(
     }
     if (!Object.keys(update).length) throw new Error('Nothing to update');
     await db.collection('users').updateOne({ _id }, { $set: update });
-    if (update.disabled === true) {
+    if (update.disabled === true || update.passwordHash) {
       await db.collection('sessions').deleteMany({ userId: _id });
     }
     return NextResponse.json({ ok: true });

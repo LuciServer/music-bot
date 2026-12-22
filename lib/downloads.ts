@@ -85,6 +85,11 @@ export async function createDownload(input: {
   });
 }
 
+export async function deleteDownload(jobId: string): Promise<void> {
+  const db = await getDb();
+  await db.collection('downloads').deleteOne({ jobId });
+}
+
 export async function getDownload(
   jobId: string
 ): Promise<DownloadRecord | null> {

@@ -86,6 +86,22 @@ function cleanTracks(items: any[]): SpotifyTrack[] {
     .filter((t): t is SpotifyTrack => Boolean(t));
 }
 
+export function spotifyApiUrl(raw: unknown): string | null {
+  if (typeof raw !== 'string' || !raw) return null;
+  try {
+    const url = new URL(raw);
+    if (
+      url.protocol !== 'https:' ||
+      url.hostname.toLowerCase() !== 'api.spotify.com'
+    ) {
+      return null;
+    }
+    return url.toString();
+  } catch {
+    return null;
+  }
+}
+
 async function fetchViaApi(
   id: string,
   token: string
@@ -102,7 +118,7 @@ async function fetchViaApi(
     throw new Error(data?.error?.message || `Spotify API ${res.status}`);
   }
   const tracks = cleanTracks(data.tracks?.items || []);
-  let next: string | null = data.tracks?.next || null;
+  let next: string | null = spotifyApiUrl(data.tracks?.next);
   while (next && tracks.length < TRACK_LIMIT) {
     const pageRes = await fetch(next, {
       headers: { Authorization: `Bearer ${token}` },
@@ -111,7 +127,7 @@ async function fetchViaApi(
     const page = (await pageRes.json()) as any;
     if (!pageRes.ok) break;
     tracks.push(...cleanTracks(page.items || []));
-    next = page.next || null;
+    next = spotifyApiUrl(page.next);
   }
   return {
     name: data.name || 'Spotify playlist',

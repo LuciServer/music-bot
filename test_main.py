@@ -784,3 +784,185 @@ def test_slack_tokens_collects_sources_once(monkeypatch, tmp_path):
     assert tokens[0] == "xoxb-base"
     assert "xoxb-team" in tokens
     assert tokens.count("xoxb-base") == 1
+
+
+def test_perform_search_uses_short_option_values(monkeypatch):
+    """Slack caps option values at 75 chars; search stores a short token instead."""
+    from main import _resolve_result_url, perform_search
+
+    long_url = (
+        "https://music.apple.com/us/album/very-long-album-name-here/"
+        "1234567890?i=9876543210"
+    )
+    assert len(long_url) > 75
+    monkeypatch.setattr(
+        "main.search_itunes",
+        lambda q, limit=None: [
+            {
+                "title": "Song",
+                "artist": "Artist",
+                "url": long_url,
+                "artwork": "",
+                "kind": "song",
+            }
+        ],
+    )
+    say_mock = mock.MagicMock()
+    perform_search("q", say_mock)
+
+    blocks = say_mock.call_args.kwargs["blocks"]
+    value = blocks[1]["elements"][0]["options"][0]["value"]
+    assert len(value) <= 75
+    assert value != long_url
+    assert _resolve_result_url(value) == long_url
+
+
+def test_handle_search_selection_expired_token():
+    """Selecting an unknown/expired result token reports an error, starts nothing."""
+    from main import handle_search_selection
+
+    body = {
+        "actions": [{"selected_option": {"value": "unknown-token"}}],
+        "container": {"channel_id": "C123", "message_ts": "1234.5678"},
+    }
+    ack_mock = mock.MagicMock()
+    say_mock = mock.MagicMock()
+    client_mock = mock.MagicMock()
+
+    with mock.patch("main.threading.Thread") as mock_thread_class:
+        handle_search_selection(ack_mock, body, say_mock, client_mock)
+        mock_thread_class.assert_not_called()
+
+    ack_mock.assert_called_once()
+    say_mock.assert_called_once()
+    assert "expired" in say_mock.call_args.args[0].lower()
+    client_mock.chat_update.assert_not_called()
+
+
+def test_oauth_state_ttl_and_single_use(monkeypatch):
+    """OAuth states are pruned after TTL and can only be consumed once."""
+    import time
+
+    import main
+
+    monkeypatch.setattr(main, "_OAUTH_STATE_TTL", 60.0)
+    monkeypatch.setattr(main, "_oauth_states", {"old": time.time() - 1000})
+    main._store_oauth_state("fresh")
+    assert "old" not in main._oauth_states
+    assert main._consume_oauth_state("fresh") is True
+    assert main._consume_oauth_state("fresh") is False
+    main._oauth_states["expired"] = time.time() - 120
+    assert main._consume_oauth_state("expired") is False
+
+
+def test_web_api_requires_downloader_token(monkeypatch):
+    """When DOWNLOADER_TOKEN is set, API calls need its bearer header."""
+    import json
+    import threading
+    import urllib.error
+    import urllib.request
+    from http.server import ThreadingHTTPServer
+
+    from main import _WebHandler
+
+    monkeypatch.setenv("DOWNLOADER_TOKEN", "s3cret")
+    monkeypatch.setattr("main.search_itunes", lambda q: [])
+    server = ThreadingHTTPServer(("127.0.0.1", 0), _WebHandler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    base = f"http://127.0.0.1:{server.server_address[1]}"
+    try:
+        with urllib.request.urlopen(f"{base}/") as res:
+            page = res.read()
+            assert b"{{downloader_token}}" not in page
+            assert b'"s3cret"' in page
+
+        try:
+            urllib.request.urlopen(f"{base}/api/search?q=x")
+            raise AssertionError("expected 401")
+        except urllib.error.HTTPError as err:
+            assert err.code == 401
+
+        req = urllib.request.Request(
+            f"{base}/api/search?q=x",
+            headers={"Authorization": "Bearer s3cret"},
+        )
+        with urllib.request.urlopen(req) as res:
+            assert json.load(res) == {"results": []}
+
+        bad = urllib.request.Request(
+            f"{base}/api/download",
+            data=b"{}",
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+        try:
+            urllib.request.urlopen(bad)
+            raise AssertionError("expected 401")
+        except urllib.error.HTTPError as err:
+            assert err.code == 401
+    finally:
+        server.shutdown()
+        server.server_close()
+
+
+def test_web_download_accepts_client_job_id(monkeypatch):
+    """The web API accepts a caller-supplied job id (validated) for tracking."""
+    import json
+    import threading
+    import urllib.error
+    import urllib.request
+    from http.server import ThreadingHTTPServer
+
+    from main import _WebHandler
+
+    monkeypatch.delenv("DOWNLOADER_TOKEN", raising=False)
+    monkeypatch.setattr(
+        "main._download",
+        lambda url, on_progress: (
+            0,
+            {"output": "/srv/music/x.m4a"},
+            "/srv/music",
+            1,
+            0,
+            [],
+            False,
+        ),
+    )
+    server = ThreadingHTTPServer(("127.0.0.1", 0), _WebHandler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    base = f"http://127.0.0.1:{server.server_address[1]}"
+    try:
+        req = urllib.request.Request(
+            f"{base}/api/download",
+            data=json.dumps(
+                {
+                    "url": "https://music.apple.com/us/album/a/1",
+                    "id": "next-job-12345678",
+                }
+            ).encode(),
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+        with urllib.request.urlopen(req) as res:
+            assert res.status == 202
+            assert json.load(res)["id"] == "next-job-12345678"
+
+        bad = urllib.request.Request(
+            f"{base}/api/download",
+            data=json.dumps(
+                {
+                    "url": "https://music.apple.com/us/album/a/1",
+                    "id": "bad id!",
+                }
+            ).encode(),
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+        try:
+            urllib.request.urlopen(bad)
+            raise AssertionError("expected 400 for invalid job id")
+        except urllib.error.HTTPError as err:
+            assert err.code == 400
+    finally:
+        server.shutdown()
+        server.server_close()

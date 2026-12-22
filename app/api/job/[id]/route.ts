@@ -12,20 +12,21 @@ export async function GET(
   const { id } = await params;
   try {
     const record = await getDownload(id);
-    if (record && record.ownerId !== user.id && user.role !== 'admin') {
+    if (!record) {
+      return NextResponse.json({ error: 'Not found' }, { status: 404 });
+    }
+    if (record.ownerId !== user.id && user.role !== 'admin') {
       return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
     }
     const job = await getJob(id);
-    if (record) {
-      await updateDownload(id, {
-        state: job.state,
-        progress: job.progress,
-        done: job.done,
-        ok: job.ok,
-        message: job.message,
-        out_dir: job.out_dir,
-      });
-    }
+    await updateDownload(id, {
+      state: job.state,
+      progress: job.progress,
+      done: job.done,
+      ok: job.ok,
+      message: job.message,
+      out_dir: job.out_dir,
+    });
     return NextResponse.json(job);
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);

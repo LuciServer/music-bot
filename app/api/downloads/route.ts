@@ -10,7 +10,7 @@ export async function GET(request: NextRequest) {
   if (response) return response;
   try {
     const views = await listDownloads(user.id, user.role === 'admin');
-    const stale = views.filter(view => !view.done).slice(0, 20);
+    const stale = views.filter(view => !view.done);
     const refreshed = await Promise.all(
       stale.map(async view => {
         try {

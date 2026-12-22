@@ -58,11 +58,13 @@ export default function DownloadsPage() {
     load();
   }, [load]);
 
+  const hasActive = downloads.some(d => !d.done);
+
   useEffect(() => {
-    if (!downloads.some(d => !d.done)) return;
+    if (!hasActive) return;
     const timer = setInterval(load, 2000);
     return () => clearInterval(timer);
-  }, [downloads, load]);
+  }, [hasActive, load]);
 
   return (
     <>

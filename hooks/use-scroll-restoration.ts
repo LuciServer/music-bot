@@ -7,6 +7,15 @@ export function useScrollRestoration(key: string, ready: boolean) {
 
   useEffect(() => {
     function onClick(event: MouseEvent) {
+      if (
+        event.button !== 0 ||
+        event.metaKey ||
+        event.ctrlKey ||
+        event.shiftKey ||
+        event.altKey
+      ) {
+        return;
+      }
       const target = event.target as Element | null;
       if (!target?.closest('a')) return;
       try {
