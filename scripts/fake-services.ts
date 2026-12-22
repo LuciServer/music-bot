@@ -24,7 +24,11 @@ type Playlist = {
   trackIds: string[];
 };
 
-const ART = 'https://img.test/{w}x{h}.jpg';
+const ART = `http://127.0.0.1:${PORT}/img/{w}x{h}.png`;
+const PIXEL = Buffer.from(
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=',
+  'base64'
+);
 const BASE_SONGS: Record<string, Record<string, unknown>> = {
   '1001': {
     title: 'Test Track',
@@ -53,6 +57,15 @@ const BASE_SONGS: Record<string, Record<string, unknown>> = {
     duration: 150000,
     track: 2,
   },
+  '1004': {
+    title: 'Second Track',
+    artist: 'Test Artist',
+    album: 'Second Album',
+    albumId: '2003',
+    artistId: '3001',
+    duration: 120000,
+    track: 1,
+  },
 };
 
 const BASE_ALBUMS: Record<string, Record<string, unknown>> = {
@@ -67,6 +80,12 @@ const BASE_ALBUMS: Record<string, Record<string, unknown>> = {
     artist: 'Other Artist',
     artistId: '3002',
     tracks: ['1002'],
+  },
+  '2003': {
+    name: 'Second Album',
+    artist: 'Test Artist',
+    artistId: '3001',
+    tracks: ['1004'],
   },
 };
 

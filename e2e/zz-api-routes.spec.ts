@@ -54,7 +54,7 @@ test.describe('API routes and UI flows', () => {
       )
     ).toBe(true);
     expect(search.results.songs[0].artwork).toBe(
-      'https://img.test/300x300.jpg'
+      `${FAKE_BASE}/img/300x300.png`
     );
     expect(
       (await page.request.get('/api/search?q=Test&refresh=1')).status()
@@ -586,5 +586,124 @@ test.describe('downloads, file and UI flows', () => {
     await page.request.delete(
       `/api/playlists/${importedUrl.split('/').pop() as string}`
     );
+  });
+});
+
+test.describe('remaining UI components and pages', () => {
+  test('playlist filter, add-track UI, nav collapse and playlist breadcrumb', async ({
+    page,
+  }) => {
+    await loginAs(page, E2E_ADMIN.username, E2E_ADMIN.password);
+    await resetFake(page);
+    await page.request.get('/api/playlists/p-admin?refresh=1');
+
+    await page.goto('/playlists');
+    await expect(page.getByText('Member Owned')).toBeVisible();
+    await page.getByPlaceholder('Search playlists').fill('Admin');
+    await expect(page.getByText('Member Owned')).toHaveCount(0);
+    await expect(page.getByText('Admin Private')).toBeVisible();
+    await page.getByRole('button', { name: 'Clear search' }).click();
+    await expect(page.getByText('Member Owned')).toBeVisible();
+
+    await page.getByRole('button', { name: 'Close sidebar' }).click();
+    await expect(
+      page.getByRole('button', { name: 'Expand sidebar' })
+    ).toBeVisible();
+    await page.getByRole('button', { name: 'Expand sidebar' }).click();
+    await expect(
+      page.getByRole('button', { name: 'Close sidebar' })
+    ).toBeVisible();
+
+    await page.getByRole('button', { name: 'New' }).click();
+    const dialog = page.getByRole('dialog');
+    await dialog.getByPlaceholder('Playlist name').fill('UI Track List');
+    await dialog.getByRole('button', { name: 'Create playlist' }).click();
+    await expect(page).toHaveURL(/\/playlists\/p-new-/);
+    const createdId = page.url().split('/').pop() as string;
+
+    await page.getByLabel('Search songs to add').fill('Test');
+    const addRow = page.locator('li', { hasText: 'Test Track' }).first();
+    await expect(addRow).toBeVisible({ timeout: 10_000 });
+    await addRow.getByRole('button', { name: 'Add' }).click();
+    await expect(
+      page.getByText('Added "Test Track" to playlist')
+    ).toBeVisible();
+    await expect(
+      page.locator('table tr', { hasText: 'Test Track' })
+    ).toBeVisible();
+
+    await page.getByRole('button', { name: 'Delete playlist' }).click();
+    await page
+      .getByRole('dialog')
+      .getByRole('button', { name: 'Delete playlist' })
+      .click();
+    await expect(page).toHaveURL(/\/playlists$/);
+    const state = await fakeState(page);
+    expect(state.playlists.some(p => p.id === createdId)).toBe(false);
+
+    await page.goto('/playlists/p-admin');
+    await page
+      .getByRole('link', { name: /Test Track/ })
+      .first()
+      .click();
+    await expect(page).toHaveURL(/\/albums\/2001\?track=1001&from=p-admin/);
+    await expect(
+      page.getByRole('link', { name: 'Admin Private' })
+    ).toBeVisible();
+  });
+
+  test('album shelf, not-found pages and error toasts', async ({ page }) => {
+    await loginAs(page, E2E_ADMIN.username, E2E_ADMIN.password);
+    await resetFake(page);
+
+    await page.goto('/albums/2001');
+    await expect(
+      page.getByRole('heading', { name: 'Test Album' })
+    ).toBeVisible();
+    await expect(
+      page.getByRole('heading', { name: 'More from Test Artist' })
+    ).toBeVisible();
+    await expect(
+      page.getByRole('link', { name: 'Second Album' })
+    ).toBeVisible();
+
+    await page.goto('/songs/1001');
+    await expect(
+      page.getByRole('heading', { name: 'Test Track' })
+    ).toBeVisible();
+    await expect(
+      page.getByRole('heading', { name: 'More from Test Artist' })
+    ).toBeVisible();
+    await expect(
+      page.getByRole('link', { name: 'Second Album' })
+    ).toBeVisible();
+
+    await page.goto('/albums/999999');
+    await expect(page.getByRole('heading', { name: 'Album' })).toBeVisible();
+    await expect(page.getByText(/Album not found/)).toBeVisible();
+    await page.goto('/songs/999999');
+    await expect(page.getByRole('heading', { name: 'Song' })).toBeVisible();
+    await expect(page.getByText(/Song not found/)).toBeVisible();
+
+    await page.goto('/songs/1001');
+    await page.request.post(`${FAKE_BASE}/__download-error`, {
+      data: { enabled: true },
+    });
+    await page.getByRole('button', { name: 'Download' }).click();
+    await expect(page.getByText('fake downloader failure')).toBeVisible();
+    await page.request.post(`${FAKE_BASE}/__download-error`, {
+      data: { enabled: false },
+    });
+
+    await page.goto('/albums/2001?track=1001');
+    const albumTrackRow = page
+      .locator('tr', { hasText: 'Album Track' })
+      .first();
+    await albumTrackRow
+      .getByRole('button', { name: 'Save "Album Track" to device' })
+      .click();
+    await expect(
+      page.getByText('File not found on server (download it first)')
+    ).toBeVisible();
   });
 });

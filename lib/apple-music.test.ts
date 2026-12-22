@@ -730,3 +730,151 @@ test('library handles malformed URLs; amp handles non-JSON and statusText errors
     }
   );
 });
+
+test('mapped items fall back to defaults for sparse data', async () => {
+  const { result } = await mockFetch(
+    url => {
+      const pathname = new URL(url).pathname;
+      if (pathname === '/v1/catalog/us/search') {
+        return jsonResponse({
+          results: {
+            songs: { data: [{ id: '1' }] },
+            albums: { data: [{ id: '2' }] },
+          },
+        });
+      }
+      if (pathname === '/v1/catalog/us/songs/2') {
+        return jsonResponse({ data: [{ id: '2' }] });
+      }
+      if (pathname === '/v1/catalog/us/albums/2') {
+        return jsonResponse({
+          data: [
+            {
+              id: '2',
+              relationships: {
+                tracks: { data: [{ id: 't', attributes: {} }] },
+              },
+            },
+          ],
+        });
+      }
+      if (pathname === '/v1/me/library/playlists') {
+        return jsonResponse({ data: [{ id: 'p-s', attributes: {} }] });
+      }
+      if (pathname === '/v1/me/library/songs') {
+        return jsonResponse({
+          data: [{ id: 'lib-s1', attributes: { curatorName: 'Curator' } }],
+        });
+      }
+      if (pathname === '/v1/me/library/albums') {
+        return jsonResponse({ data: [{ id: 'lib-a1', attributes: {} }] });
+      }
+      if (pathname === '/v1/me/library/playlists/p-sparse') {
+        return jsonResponse({
+          data: [
+            {
+              id: 'p-sparse',
+              attributes: { name: '', description: 'Plain desc' },
+              relationships: {
+                tracks: { data: [{ id: 't1', attributes: {} }] },
+              },
+            },
+          ],
+        });
+      }
+      return jsonResponse({ errors: [{ detail: 'unexpected' }] }, 500);
+    },
+    async () => ({
+      search: await apple.searchCatalog('SparseDefaults'),
+      song: await apple.getCatalogSong('2'),
+      album: await apple.getCatalogAlbum('2'),
+      library: await apple.getLibrary({ refresh: true }),
+      playlist: await apple.getLibraryPlaylist('p-sparse', { refresh: true }),
+    })
+  );
+
+  const song = result.search.songs[0];
+  assert.equal(song.title, 'Unknown');
+  assert.equal(song.artist, '');
+  assert.equal(song.album, '');
+  assert.equal(song.artwork, '');
+  assert.equal(song.url, null);
+  assert.equal(song.albumId, null);
+  assert.equal(result.search.albums[0].title, 'Unknown');
+
+  assert.equal(result.song.title, 'Unknown');
+  assert.equal(result.song.primaryArtist, '');
+  assert.equal(result.song.albumArtist, '');
+  assert.equal(result.song.album, '');
+  assert.equal(result.song.albumId, null);
+  assert.equal(result.song.artwork, '');
+  assert.equal(result.song.url, null);
+  assert.equal(result.song.genre, '');
+  assert.equal(result.song.releaseDate, '');
+  assert.equal(result.song.durationMs, 0);
+  assert.equal(result.song.trackNumber, 0);
+  assert.equal(result.song.discNumber, 1);
+  assert.equal(result.song.composer, '');
+  assert.equal(result.song.isrc, '');
+  assert.equal(result.song.explicit, false);
+  assert.equal(result.song.hasLyrics, false);
+  assert.equal(result.song.appleDigitalMaster, false);
+  assert.equal(result.song.masteredForItunes, false);
+  assert.equal(result.song.artistId, null);
+
+  assert.equal(result.album.title, 'Album');
+  assert.equal(result.album.artist, '');
+  assert.equal(result.album.primaryArtist, '');
+  assert.equal(result.album.artwork, '');
+  assert.equal(result.album.url, null);
+  assert.equal(result.album.releaseDate, '');
+  assert.equal(result.album.genre, '');
+  assert.equal(result.album.trackCount, 1);
+  assert.equal(result.album.recordLabel, '');
+  assert.equal(result.album.copyright, '');
+  assert.equal(result.album.upc, '');
+  assert.equal(result.album.editorialNotes, '');
+  assert.equal(result.album.isSingle, false);
+  assert.equal(result.album.isCompilation, false);
+  assert.equal(result.album.explicit, false);
+  assert.equal(result.album.masteredForItunes, false);
+  assert.equal(result.album.totalDurationMs, 0);
+  assert.equal(result.album.artistId, null);
+  const track = result.album.tracks[0];
+  assert.equal(track.title, 'Unknown');
+  assert.equal(track.artist, '');
+  assert.equal(track.artwork, '');
+  assert.equal(track.url, null);
+  assert.equal(track.durationMs, 0);
+  assert.equal(track.trackNumber, 0);
+  assert.equal(track.discNumber, 1);
+  assert.equal(track.composer, '');
+  assert.equal(track.explicit, false);
+  assert.equal(track.hasLyrics, false);
+
+  assert.equal(result.library.playlists[0].title, 'Unknown');
+  assert.equal(result.library.playlists[0].trackCount, null);
+  assert.equal(result.library.playlists[0].artwork, '');
+  assert.equal(result.library.songs[0].title, 'Unknown');
+  assert.equal(result.library.songs[0].artist, 'Curator');
+  assert.equal(result.library.songs[0].catalogId, null);
+  assert.equal(result.library.songs[0].url, null);
+  assert.equal(result.library.songs[0].albumId, null);
+  assert.equal(result.library.albums[0].title, 'Unknown');
+
+  assert.equal(result.playlist.title, 'Playlist');
+  assert.equal(result.playlist.description, 'Plain desc');
+  assert.equal(result.playlist.artwork, '');
+  const sparseTrack = result.playlist.tracks[0];
+  assert.equal(sparseTrack.title, 'Unknown');
+  assert.equal(sparseTrack.artist, '');
+  assert.equal(sparseTrack.url, null);
+  assert.equal(sparseTrack.catalogId, null);
+  assert.equal(sparseTrack.albumId, null);
+  assert.equal(sparseTrack.durationMs, 0);
+  assert.equal(sparseTrack.trackNumber, 0);
+  assert.equal(sparseTrack.discNumber, 1);
+  assert.equal(sparseTrack.explicit, false);
+  assert.equal(sparseTrack.hasLyrics, false);
+  assert.equal(sparseTrack.composer, '');
+});
