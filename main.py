@@ -792,8 +792,9 @@ class _WebHandler(BaseHTTPRequestHandler):
         token = os.environ.get("DOWNLOADER_TOKEN")
         if not token:
             return True
-        header = self.headers.get("Authorization") or ""
-        return secrets.compare_digest(header, f"Bearer {token}")
+        header = (self.headers.get("Authorization") or "").encode("utf-8", "replace")
+        expected = f"Bearer {token}".encode("utf-8")
+        return secrets.compare_digest(header, expected)
 
     def _send(self, status, body, content_type, headers=None):
         data = body.encode("utf-8")

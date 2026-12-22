@@ -966,3 +966,119 @@ def test_web_download_accepts_client_job_id(monkeypatch):
     finally:
         server.shutdown()
         server.server_close()
+
+
+def test_result_url_cache_evicts_oldest(monkeypatch):
+    """Short-token URL cache is bounded and evicts the oldest entries."""
+    import main
+
+    monkeypatch.setattr(main, "_RESULT_URLS", {})
+    monkeypatch.setattr(main, "_RESULT_URLS_MAX", 2)
+
+    first = main._remember_result_url("https://music.apple.com/us/album/a/1")
+    second = main._remember_result_url("https://music.apple.com/us/album/b/2")
+    third = main._remember_result_url("https://music.apple.com/us/album/c/3")
+
+    assert main._resolve_result_url(first) is None
+    assert main._resolve_result_url(second) == "https://music.apple.com/us/album/b/2"
+    assert main._resolve_result_url(third) == "https://music.apple.com/us/album/c/3"
+
+
+def test_save_installation_is_thread_safe(tmp_path, monkeypatch):
+    """Concurrent OAuth installs must not drop each other's records."""
+    import threading as _threading
+
+    import main
+
+    monkeypatch.setenv("SLACK_INSTALLATIONS_FILE", str(tmp_path / "installations.json"))
+
+    def worker(worker_id):
+        for i in range(5):
+            main._save_installation(
+                f"T{worker_id}-{i}", {"bot_token": f"xoxb-{worker_id}-{i}"}
+            )
+
+    threads = [_threading.Thread(target=worker, args=(w,)) for w in range(8)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+
+    assert len(main._load_installations()) == 40
+
+
+def test_web_token_protects_job_and_notify(monkeypatch):
+    """Job polling and notify require the bearer token when configured."""
+    import json
+    import threading
+    import urllib.error
+    import urllib.request
+    from http.server import ThreadingHTTPServer
+
+    from main import _WebHandler
+
+    monkeypatch.setenv("DOWNLOADER_TOKEN", "s3cret")
+    monkeypatch.setattr("main._notify_slack", lambda text: text == "hi")
+    server = ThreadingHTTPServer(("127.0.0.1", 0), _WebHandler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    base = f"http://127.0.0.1:{server.server_address[1]}"
+    auth = {"Authorization": "Bearer s3cret"}
+    try:
+        try:
+            urllib.request.urlopen(f"{base}/api/job/abc")
+            raise AssertionError("expected 401")
+        except urllib.error.HTTPError as err:
+            assert err.code == 401
+
+        wrong = urllib.request.Request(
+            f"{base}/api/job/abc",
+            headers={"Authorization": "wrong-token"},
+        )
+        try:
+            urllib.request.urlopen(wrong)
+            raise AssertionError("expected 401")
+        except urllib.error.HTTPError as err:
+            assert err.code == 401
+
+        req = urllib.request.Request(f"{base}/api/job/abc", headers=auth)
+        try:
+            urllib.request.urlopen(req)
+            raise AssertionError("expected 404 for unknown job")
+        except urllib.error.HTTPError as err:
+            assert err.code == 404
+
+        no_auth = urllib.request.Request(
+            f"{base}/api/notify",
+            data=json.dumps({"text": "hi"}).encode(),
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+        try:
+            urllib.request.urlopen(no_auth)
+            raise AssertionError("expected 401")
+        except urllib.error.HTTPError as err:
+            assert err.code == 401
+
+        empty = urllib.request.Request(
+            f"{base}/api/notify",
+            data=json.dumps({"text": ""}).encode(),
+            headers={**auth, "Content-Type": "application/json"},
+            method="POST",
+        )
+        try:
+            urllib.request.urlopen(empty)
+            raise AssertionError("expected 400")
+        except urllib.error.HTTPError as err:
+            assert err.code == 400
+
+        ok = urllib.request.Request(
+            f"{base}/api/notify",
+            data=json.dumps({"text": "hi"}).encode(),
+            headers={**auth, "Content-Type": "application/json"},
+            method="POST",
+        )
+        with urllib.request.urlopen(ok) as res:
+            assert json.load(res) == {"ok": True}
+    finally:
+        server.shutdown()
+        server.server_close()
