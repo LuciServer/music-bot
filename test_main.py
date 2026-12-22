@@ -2161,3 +2161,21 @@ def test_start_server_uses_default_tls_dir_when_env_unset(tmp_path, monkeypatch)
     finally:
         server.shutdown()
         server.server_close()
+
+
+def test_install_script_syntax():
+    """install.sh is a bash script; verify it parses cleanly."""
+    import shutil
+    import subprocess
+    from pathlib import Path
+
+    import pytest
+
+    bash = shutil.which("bash")
+    if not bash:
+        pytest.skip("bash not available")
+    script = Path(__file__).with_name("install.sh")
+    result = subprocess.run(
+        [bash, "-n", str(script)], capture_output=True, text=True, check=False
+    )
+    assert result.returncode == 0, result.stderr
