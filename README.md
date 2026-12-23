@@ -59,6 +59,7 @@ The bot is highly configurable via the `.env` file. Only the Slack tokens are st
 | `WEB_PORT`             | Port for the downloader HTTP API.                                                                                       | `27822`       |
 | `WEB_HOST`             | Bind address for the downloader HTTP API. Defaults to the Tailscale IP, then `127.0.0.1`; set `0.0.0.0` for LAN access. | Auto-detected |
 | `DOWNLOADER_TOKEN`     | Optional shared secret for the downloader HTTP API; when set, `/api/*` calls need `Authorization: Bearer <token>`.      | Unset         |
+| `TRUST_PROXY`          | Set to `1` only behind a trusted reverse proxy that overwrites `x-forwarded-for`; enables per-client login rate limits. | `0`           |
 
 To serve multiple Slack apps, add more token pairs with `_2`, `_3`, … suffixes (`SLACK_BOT_TOKEN_2`
 / `SLACK_APP_TOKEN_2`). Each pair gets its own Socket Mode connection; the download queue and
@@ -193,6 +194,13 @@ created or imported via the web app are tagged with their owner in the `playlist
 members only see/modify/delete their own playlists, while admins see all (untagged Apple playlists
 are admin-only). Passwords use scrypt; sessions are random tokens stored hashed in Mongo with an
 httpOnly cookie. Requires `MONGODB_URI` and `MONGODB_DB` in `.env`.
+
+Login rate limiting: failed logins are throttled per username (20 failures / 15 min by default;
+returns `429` with `Retry-After`). When the Next app runs behind a trusted reverse proxy that
+overwrites `x-forwarded-for` with the real client IP (for example Tailscale Serve, nginx, or Caddy),
+set `TRUST_PROXY=1` to additionally enforce per-client limits (5 failures per client+username, 20
+per client per 15 min). Only enable `TRUST_PROXY` when a proxy sets and overwrites that header —
+clients connecting directly can spoof `x-forwarded-for`.
 
 Downloads tracking: downloads started from the web app are recorded in Mongo `downloads` (`jobId`,
 owner, title/artist/kind, status) and shown at `/downloads` (users see their own, admins see all
