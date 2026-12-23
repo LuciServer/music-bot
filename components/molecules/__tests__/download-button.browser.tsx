@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import DownloadButton from '../download-button';
 import { ToastContext, type ToastFn } from '@/providers/toast-provider';
@@ -30,6 +30,12 @@ function renderButton(
   );
 }
 
+async function advance(ms: number) {
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(ms);
+  });
+}
+
 describe('DownloadButton', () => {
   it('renders nothing without a url', () => {
     const { container } = renderButton([], { url: null });
@@ -37,6 +43,7 @@ describe('DownloadButton', () => {
   });
 
   it('starts a download, polls the job and reports success', async () => {
+    vi.useFakeTimers();
     const toasts: [string, string | undefined][] = [];
     const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
       const url = String(input);
@@ -62,15 +69,11 @@ describe('DownloadButton', () => {
     });
     fireEvent.click(screen.getByRole('button', { name: 'Download' }));
 
-    await waitFor(
-      () => expect(toasts).toContainEqual(['Download started', 'info']),
-      { timeout: 1500 }
-    );
-    await waitFor(
-      () =>
-        expect(toasts).toContainEqual(['Files are in /srv/music', 'success']),
-      { timeout: 2500 }
-    );
+    await advance(0);
+    expect(toasts).toContainEqual(['Download started', 'info']);
+    await advance(800);
+    expect(toasts).toContainEqual(['Files are in /srv/music', 'success']);
+
     const firstCall = fetchMock.mock.calls[0] as unknown as [
       string,
       RequestInit,
@@ -86,6 +89,7 @@ describe('DownloadButton', () => {
   });
 
   it('reports start and polling failures as errors', async () => {
+    vi.useFakeTimers();
     const toasts: [string, string | undefined][] = [];
     vi.stubGlobal(
       'fetch',
@@ -95,9 +99,8 @@ describe('DownloadButton', () => {
       url: 'https://music.apple.com/x',
     });
     fireEvent.click(screen.getByRole('button', { name: 'Download' }));
-    await waitFor(() =>
-      expect(toasts).toContainEqual(['Not allowed', 'error'])
-    );
+    await advance(0);
+    expect(toasts).toContainEqual(['Not allowed', 'error']);
 
     toasts.length = 0;
     const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
@@ -111,8 +114,8 @@ describe('DownloadButton', () => {
     });
     const buttons = screen.getAllByRole('button', { name: 'Download' });
     fireEvent.click(buttons[buttons.length - 1]);
-    await waitFor(() => expect(toasts).toContainEqual(['Lost job', 'error']), {
-      timeout: 2500,
-    });
+    await advance(0);
+    await advance(800);
+    expect(toasts).toContainEqual(['Lost job', 'error']);
   });
 });

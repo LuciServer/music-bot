@@ -683,6 +683,8 @@ class _OAuthHandler(BaseHTTPRequestHandler):
 
 _jobs: dict[str, dict] = {}
 _jobs_lock = threading.Lock()
+_JOBS_MAX = 500
+_JOB_TTL_SECONDS = 3600
 
 
 def _valid_apple_url(url):
@@ -701,6 +703,21 @@ def _new_job(url, job_id=None):
     with _jobs_lock:
         if job_id in _jobs:
             raise ValueError("job id already exists")
+        now = time.time()
+        for old_id, job in list(_jobs.items()):
+            if (
+                job.get("done")
+                and now - float(job.get("created_at") or now) > _JOB_TTL_SECONDS
+            ):
+                _jobs.pop(old_id, None)
+        if len(_jobs) >= _JOBS_MAX:
+            for old_id, job in list(_jobs.items()):
+                if len(_jobs) < _JOBS_MAX:
+                    break
+                if job.get("done"):
+                    _jobs.pop(old_id, None)
+            while len(_jobs) >= _JOBS_MAX:
+                _jobs.pop(next(iter(_jobs)))
         _jobs[job_id] = {
             "id": job_id,
             "url": url,
@@ -710,6 +727,7 @@ def _new_job(url, job_id=None):
             "ok": False,
             "message": "",
             "out_dir": "",
+            "created_at": now,
         }
     return job_id
 

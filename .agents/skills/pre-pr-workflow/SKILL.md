@@ -12,47 +12,46 @@ Run from the repository root. Do not open a PR until every step passes.
 ## 1. Backend gates
 
 ```bash
-cd backend
-uv run ruff format --check .
-uv run ruff check .
-uv run mypy src tests
-uv run pytest --cov=isnipe_scanner --cov-fail-under=91 --cov-report=term-missing
+uv run ruff format --check main.py __tests__/test_main.py
+uv run ruff check main.py __tests__/test_main.py
+uv run mypy
+uv run pytest --cov=main --cov-fail-under=60 --cov-report=term-missing
 ```
 
-- Confirm every `src/isnipe_scanner/**` module has a matching `tests/unit/test_<module>.py`.
-- Coverage below 91 fails the gate; add tests, never `# pragma: no cover` without a comment
-  explaining why.
+- Python tests live in `__tests__/` (`main.py` → `__tests__/test_main.py`).
+- Coverage below 60 fails the gate; add tests instead of lowering coverage.
 - Any `# noqa` must be line-level with a rationale.
 
 ## 2. Frontend gates
 
 ```bash
-cd frontend
+npm run test:layout
 npm run typecheck
-npm run lint
-npm run lint:css
 npm run format:check
-npm run test -- --coverage
+npm test
+npm run test:coverage
+npm run test:browser
+npm run test:e2e
 npm run build
 ```
 
-- Vitest thresholds: 91 statements, 90 branches, 91 functions, 91 lines.
-- Test layout: colocated `__tests__/` next to source; functional tests are `*.test.ts`, component
-  tests are `*.browser.tsx`; `npm run lint:tests` must pass (also part of `npm run lint`). Shared
-  fixtures/setup live in `test-utils/`.
-- `next build` must be clean with no type or lint errors.
+- Test layout: tests live in `__tests__/` next to the source; functional tests are `*.test.ts`,
+  component tests are `*.browser.tsx` (Vitest browser mode), Playwright E2E lives in
+  `e2e/*.spec.ts`. `npm run test:layout` enforces this.
+- Node coverage thresholds: 70 lines / 70 branches / 70 functions.
+- `npm run build` must be clean with no type errors.
 
 ## 3. Domain audit
 
-- **FIFO math**: one lot per `(leader_wallet, mint)`; repeated BUYs ignored; any SELL closes the
-  lot; fees/slippage applied per the AGENTS.md rules.
-- **Lag ticks**: nearest tick at/after target within the search window; fallback is leader price +
-  haircut or `MISSING_LAG_SKIP`; no silent drops.
-- **Hot → Cold**: detached row count equals cold inserted count before `DROP`; failure keeps the
-  detached partition; detach runs in autocommit.
-- **Neon**: only `SELECT`; no write path; eligible cohort is `VERIFIED` + `DECAYED_ALPHA`.
-- **Numeric fidelity**: no casts from `DOUBLE PRECISION`/float to integers in the replay path.
-- **`.env.example`**: every settings field present; no real secrets.
+- **Slack tokens / OAuth**: `SLACK_APP_TOKEN`, `SLACK_BOT_TOKEN`, OAuth install state and
+  installation files stay out of logs and diffs; states expire and are single-use.
+- **Apple Music auth**: cookies and `media-user-token` are never logged or committed; 401/403
+  triggers one Slack notification per token.
+- **Playlist ownership/RBAC**: member visibility and owner/admin checks stay enforced server-side in
+  playlist, download, and ZIP routes.
+- **MUSIC_DIR safety**: playlist ZIP / file routes resolve paths under `MUSIC_DIR` only, reject
+  oversized archives (4 GB guard), and never expose files outside the library root.
+- **`.env.example`**: new env vars documented with placeholders only; no real secrets.
 
 ## 4. Hygiene
 
@@ -76,5 +75,5 @@ Use exactly these sections:
 ### What Next?
 ```
 
-Add labels (`feat|fix|refactor|perf|test|chore` + `api|worker|storage|simulator|ui`) and the author.
-Do not merge without explicit approval.
+Add labels (`feat|fix|refactor|perf|test|chore` + `api|worker|ui`) and the author. Do not merge
+without explicit approval.

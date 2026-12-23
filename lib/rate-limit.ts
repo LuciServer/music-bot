@@ -34,10 +34,11 @@ function prune(now: number): void {
 
 export function checkLoginRateLimit(
   key: string,
-  now = Date.now()
+  now = Date.now(),
+  maxAttempts = MAX_ATTEMPTS
 ): { allowed: boolean; retryAfterSeconds: number } {
   const entry = store().get(key);
-  if (!entry || entry.resetAt <= now || entry.count < MAX_ATTEMPTS) {
+  if (!entry || entry.resetAt <= now || entry.count < maxAttempts) {
     return { allowed: true, retryAfterSeconds: 0 };
   }
   return {

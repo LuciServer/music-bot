@@ -25,39 +25,49 @@ characters.
 
 ## 2. Metadata
 
-- Labels: one type (`feat|fix|refactor|perf|test|chore`) and at least one domain
-  (`api|worker|storage|simulator|ui`). A docs-only PR may use `chore` without a domain label.
+- Labels: one type (`feat|fix|refactor|perf|test|chore`) and at least one domain (`api|worker|ui`).
+  A docs-only PR may use `chore` without a domain label.
 - Author assigned.
 - Base branch is `main`; no unrelated commits.
 
 ## 3. CI watch
 
-Watch both jobs until green:
+Watch all jobs until green:
 
-- **backend**: ruff format check, ruff check, mypy `src tests`, pytest with `--cov-fail-under=91`.
-- **frontend**: typecheck, lint, stylelint, format check, Vitest coverage, `next build`.
+- **backend**: ruff format check (`main.py __tests__/test_main.py`), ruff check, mypy, pytest with
+  `--cov=main --cov-fail-under=60`.
+- **frontend**: `npm run test:layout`, typecheck, node tests (`npm test`), format check,
+  `npm run build`.
+- **playwright**: `npm run test:browser` (Vitest browser mode) and `npm run test:e2e`.
 
 On failure: read the first failing step, reproduce locally, push a fix, and re-watch. Do not dismiss
 red checks.
 
-### If Actions cannot start
+### Local parity fallback
 
-GitHub Actions is currently blocked for this private repository by an account billing/spending-limit
-issue. If the jobs fail before the first step with that annotation:
+If GitHub Actions cannot run, reproduce the same commands locally:
 
-1. Record the run id and the exact annotation in the PR and your status report.
-2. Run the **exact local CI-parity commands** from `README.md` / `AGENTS.md` (`uv sync --frozen`,
-   ruff, mypy, pytest; `npm ci`, typecheck, lint, stylelint, format:check, coverage, build).
-   `make check` is not sufficient.
-3. Treat local parity as the merge gate until Actions is restored, but never describe the missing
-   remote check as green.
-4. If local parity fails, push a fix and re-run the whole checklist.
+```bash
+uv run ruff format --check main.py __tests__/test_main.py
+uv run ruff check main.py __tests__/test_main.py
+uv run mypy
+uv run pytest --cov=main --cov-fail-under=60
+npm run test:layout
+npm run typecheck
+npm test
+npm run format:check
+npm run test:browser
+npm run test:e2e
+npm run build
+```
+
+Report the missing remote check honestly; never call it green.
 
 ## 4. Diff audit
 
 - No `.env`, credentials, DSNs, cookies, tokens, or generated coverage/dist files in the diff.
-- Schema or API changes are reflected in `AGENTS.md`, `.env.example`, and tests.
-- Migration/partition changes preserve the count-verification invariant.
+- Schema or API changes are reflected in `README.md` / `AGENTS.md`, `.env.example`, and tests.
+- Playlist ZIP / download routes keep path-safety, size guards, and RBAC checks.
 - Re-read the full diff since the last PR-ready milestone; do not assume only your latest commit
   changed.
 

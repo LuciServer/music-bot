@@ -2396,3 +2396,27 @@ def test_web_download_rejects_duplicate_job_id(monkeypatch):
         server.server_close()
         with main._jobs_lock:
             main._jobs.pop("dup-job-12345678", None)
+
+
+def test_new_job_prunes_expired_and_capped_jobs(monkeypatch):
+    import time
+
+    import main
+
+    monkeypatch.setattr(main, "_jobs", {})
+    monkeypatch.setattr(main, "_JOBS_MAX", 2)
+    monkeypatch.setattr(main, "_JOB_TTL_SECONDS", 60)
+
+    stale = main._new_job("https://music.apple.com/a")
+    main._update_job(stale, done=True)
+    main._jobs[stale]["created_at"] = time.time() - 120
+    fresh = main._new_job("https://music.apple.com/b")
+    assert stale not in main._jobs
+
+    main._update_job(fresh, done=True)
+    second = main._new_job("https://music.apple.com/c")
+    main._update_job(second, done=True)
+    third = main._new_job("https://music.apple.com/d")
+    assert len(main._jobs) == 2
+    assert fresh not in main._jobs
+    assert second in main._jobs and third in main._jobs

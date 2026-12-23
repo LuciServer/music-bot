@@ -56,3 +56,12 @@ test('recordLoginFailure prunes the oldest keys above MAX_KEYS', () => {
     g.__musicLoginAttempts = previous;
   }
 });
+
+test('checkLoginRateLimit supports custom maxAttempts', () => {
+  const key = 'test-custom:user';
+  const now = 9_000_000;
+  recordLoginFailure(key, now);
+  recordLoginFailure(key, now);
+  assert.equal(checkLoginRateLimit(key, now, 2).allowed, false);
+  assert.equal(checkLoginRateLimit(key, now, 3).allowed, true);
+});

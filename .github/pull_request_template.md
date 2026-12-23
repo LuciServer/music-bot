@@ -1,6 +1,16 @@
-## Summary
+## Title
 
-## Verification
+<!-- Conventional Commits, < 72 chars: fix: ..., feat: ... -->
+
+### Why?
+
+### What?
+
+### How?
+
+### What Next?
+
+**Verification checklist**
 
 - [ ] `npm run test:layout`
 - [ ] `npm test` / `npm run test:browser` (if frontend touched)
