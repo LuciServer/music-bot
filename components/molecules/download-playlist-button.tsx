@@ -21,28 +21,23 @@ export default function DownloadPlaylistButton({
     if (busy) return;
     setBusy(true);
     try {
-      const res = await fetch(
-        `/api/playlists/${encodeURIComponent(playlistId)}/download`,
-        { cache: 'no-store' }
-      );
-      if (!res.ok) {
-        const data = (await res.json().catch(() => ({}))) as {
+      const base = `/api/playlists/${encodeURIComponent(playlistId)}/download`;
+      const metaRes = await fetch(`${base}?meta=1`, { cache: 'no-store' });
+      if (!metaRes.ok) {
+        const data = (await metaRes.json().catch(() => ({}))) as {
           error?: string;
         };
-        throw new Error(data.error || `Download failed (${res.status})`);
+        throw new Error(data.error || `Download failed (${metaRes.status})`);
       }
-      const blob = await res.blob();
-      const disposition = res.headers.get('Content-Disposition') || '';
-      const utf8 = disposition.match(/filename\*=UTF-8''([^;]+)/i);
-      const filename = utf8 ? decodeURIComponent(utf8[1]) : `${title}.zip`;
-      const url = URL.createObjectURL(blob);
+      const meta = (await metaRes.json()) as { filename?: string };
+      // Let the browser stream the zip straight to disk instead of buffering
+      // the whole archive in memory via res.blob().
       const anchor = document.createElement('a');
-      anchor.href = url;
-      anchor.download = filename;
+      anchor.href = base;
+      anchor.download = meta.filename || `${title}.zip`;
       document.body.appendChild(anchor);
       anchor.click();
       anchor.remove();
-      URL.revokeObjectURL(url);
     } catch (err) {
       toast(err instanceof Error ? err.message : String(err), 'error');
     } finally {

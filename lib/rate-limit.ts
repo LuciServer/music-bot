@@ -11,6 +11,8 @@ type GlobalRateLimit = typeof globalThis & {
   __musicLoginAttempts?: Map<string, AttemptEntry>;
 };
 
+// Process-local store: resets on server restart and isn't shared across
+// multiple Next instances (fine for the single-process deployment).
 function store(): Map<string, AttemptEntry> {
   return ((globalThis as GlobalRateLimit).__musicLoginAttempts ??= new Map<
     string,

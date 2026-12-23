@@ -699,6 +699,8 @@ def _valid_apple_url(url):
 def _new_job(url, job_id=None):
     job_id = job_id or secrets.token_urlsafe(8)
     with _jobs_lock:
+        if job_id in _jobs:
+            raise ValueError("job id already exists")
         _jobs[job_id] = {
             "id": job_id,
             "url": url,
@@ -875,7 +877,11 @@ class _WebHandler(BaseHTTPRequestHandler):
                 self._json(400, {"error": "invalid job id"})
                 return
             job_id = requested_id
-        job_id = _new_job(url, job_id)
+        try:
+            job_id = _new_job(url, job_id)
+        except ValueError as exc:
+            self._json(409, {"error": str(exc)})
+            return
         threading.Thread(
             target=_run_web_download, args=(job_id, url), daemon=True
         ).start()
@@ -1000,6 +1006,8 @@ def _start_server(handler, port, host, label):
             logger.info(f"{label} server listening on https://{fqdn or host}:{port}")
         except Exception as exc:
             logger.error(f"{label} TLS setup failed: {exc}")
+            server.server_close()
+            raise
     threading.Thread(target=server.serve_forever, daemon=True).start()
     return server
 

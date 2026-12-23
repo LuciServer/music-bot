@@ -10,11 +10,13 @@ test.describe('auth hardening', () => {
     for (let i = 0; i < 5; i++) {
       const res = await page.request.post('/api/auth/login', {
         data: { username, password: 'wrong-password' },
+        headers: { 'x-forwarded-for': `10.0.0.${i}` },
       });
       expect(res.status()).toBe(401);
     }
     const blocked = await page.request.post('/api/auth/login', {
       data: { username, password: 'wrong-password' },
+      headers: { 'x-forwarded-for': '10.0.0.99' },
     });
     expect(blocked.status()).toBe(429);
     expect(Number(blocked.headers()['retry-after'])).toBeGreaterThan(0);

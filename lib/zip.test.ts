@@ -5,7 +5,12 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import { parseStoredZip } from './test-zip-helpers.ts';
-import { crc32, crc32Update, createZipStream } from './zip.ts';
+import {
+  crc32,
+  crc32Update,
+  createZipStream,
+  ZipTooLargeError,
+} from './zip.ts';
 
 async function collect(stream: AsyncIterable<unknown>): Promise<Buffer> {
   const chunks: Buffer[] = [];
@@ -54,4 +59,31 @@ test('createZipStream writes a valid empty archive', async () => {
   const buffer = await collect(createZipStream([]));
   assert.equal(buffer.readUInt32LE(0), 0x06054b50);
   assert.equal(parseStoredZip(buffer).size, 0);
+});
+
+test('createZipStream rejects archives above the byte limit before streaming', () => {
+  assert.throws(
+    () =>
+      createZipStream(
+        [
+          {
+            name: 'big.bin',
+            source: { kind: 'buffer', data: Buffer.alloc(100) },
+          },
+        ],
+        { maxBytes: 120 }
+      ),
+    ZipTooLargeError
+  );
+  assert.doesNotThrow(() =>
+    createZipStream(
+      [
+        {
+          name: 'small.bin',
+          source: { kind: 'buffer', data: Buffer.alloc(10) },
+        },
+      ],
+      { maxBytes: 1024 }
+    )
+  );
 });

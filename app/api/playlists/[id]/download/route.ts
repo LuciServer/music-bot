@@ -4,6 +4,7 @@ import { authorize } from '@/lib/auth';
 import { getLibraryPlaylist } from '@/lib/apple-music';
 import { canAccessPlaylist } from '@/lib/ownership';
 import { buildPlaylistZip } from '@/lib/playlist-zip';
+import { ZipTooLargeError } from '@/lib/zip';
 
 export async function GET(
   request: NextRequest,
@@ -24,6 +25,16 @@ export async function GET(
         { status: 404 }
       );
     }
+    if (request.nextUrl.searchParams.get('meta') === '1') {
+      return NextResponse.json(
+        {
+          filename: build.filename,
+          found: build.found,
+          missing: build.missing,
+        },
+        { headers: { 'Cache-Control': 'no-store' } }
+      );
+    }
     const asciiName = build.filename
       .replace(/[^\x20-\x7e]/g, '_')
       .replace(/"/g, "'");
@@ -36,6 +47,12 @@ export async function GET(
       },
     });
   } catch (err) {
+    if (err instanceof ZipTooLargeError) {
+      return NextResponse.json(
+        { error: 'Playlist is too large to zip (4 GB limit)' },
+        { status: 413 }
+      );
+    }
     const message = err instanceof Error ? err.message : String(err);
     return NextResponse.json({ error: message }, { status: 502 });
   }

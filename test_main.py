@@ -1659,12 +1659,10 @@ def test_start_server_plain_http_and_invalid_cert(tmp_path, monkeypatch):
 
     monkeypatch.setenv("SLACK_OAUTH_CERT", str(tmp_path / "missing.crt"))
     monkeypatch.setenv("SLACK_OAUTH_KEY", str(tmp_path / "missing.key"))
-    server2 = main._start_server(main._WebHandler, 0, "127.0.0.1", "Web")
-    try:
-        assert server2.tls_context is None
-    finally:
-        server2.shutdown()
-        server2.server_close()
+    import pytest
+
+    with pytest.raises((OSError, RuntimeError)):
+        main._start_server(main._WebHandler, 0, "127.0.0.1", "Web")
 
 
 def test_start_cert_renewal_loop_paths(monkeypatch):
@@ -2340,3 +2338,61 @@ def test_install_script_container_failures(tmp_path):
     missing_hiro = _run_install_container(tmp_path, with_tools, "bash /repo/install.sh")
     assert missing_hiro.returncode == 1
     assert "'hiro' is not installed" in missing_hiro.stdout
+
+
+def test_web_download_rejects_duplicate_job_id(monkeypatch):
+    """A caller-supplied job id must not overwrite an existing job."""
+    import json
+    import threading
+    import urllib.error
+    import urllib.request
+    from http.server import ThreadingHTTPServer
+
+    import main
+    from main import _WebHandler
+
+    monkeypatch.delenv("DOWNLOADER_TOKEN", raising=False)
+    monkeypatch.setattr(
+        "main._download",
+        lambda url, on_progress: (
+            0,
+            {"output": "/srv/music/x.m4a"},
+            "/srv/music",
+            1,
+            0,
+            [],
+            False,
+        ),
+    )
+    server = ThreadingHTTPServer(("127.0.0.1", 0), _WebHandler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    base = f"http://127.0.0.1:{server.server_address[1]}"
+
+    def post():
+        req = urllib.request.Request(
+            f"{base}/api/download",
+            data=json.dumps(
+                {
+                    "url": "https://music.apple.com/us/album/a/1",
+                    "id": "dup-job-12345678",
+                }
+            ).encode(),
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+        return urllib.request.urlopen(req)
+
+    try:
+        with post() as res:
+            assert res.status == 202
+        try:
+            post()
+            raise AssertionError("expected 409 for duplicate job id")
+        except urllib.error.HTTPError as err:
+            assert err.code == 409
+            assert b"job id already exists" in err.read()
+    finally:
+        server.shutdown()
+        server.server_close()
+        with main._jobs_lock:
+            main._jobs.pop("dup-job-12345678", None)

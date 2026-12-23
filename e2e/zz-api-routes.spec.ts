@@ -726,6 +726,15 @@ test.describe('playlist zip download', () => {
     const disposition = res.headers()['content-disposition'];
     expect(disposition).toContain('filename="Admin Private.zip"');
     expect(disposition).toContain("filename*=UTF-8''Admin%20Private.zip");
+    const metaRes = await page.request.get(
+      '/api/playlists/p-admin/download?meta=1'
+    );
+    expect(metaRes.status()).toBe(200);
+    expect(await metaRes.json()).toEqual({
+      filename: 'Admin Private.zip',
+      found: 1,
+      missing: [],
+    });
     const buffer = Buffer.from(await res.body());
     expect(buffer.subarray(0, 4).toString('hex')).toBe('504b0304');
     expect(buffer.includes(Buffer.from('Admin Private.m3u8'))).toBe(true);

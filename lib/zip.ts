@@ -1,5 +1,11 @@
 import fs from 'node:fs';
 import { Readable } from 'node:stream';
+import zlib from 'node:zlib';
+
+export class ZipTooLargeError extends Error {}
+
+// Leave room for headers, central directory and EOCD under the 4 GB ZIP32 cap.
+export const MAX_ZIP_BYTES = 0xffffffff - 65536;
 
 export interface ZipBufferSource {
   kind: 'buffer';
@@ -29,7 +35,12 @@ const CRC_TABLE = (() => {
   return table;
 })();
 
+const nativeCrc32 = (
+  zlib as unknown as { crc32?: (data: Uint8Array, value?: number) => number }
+).crc32;
+
 export function crc32Update(crc: number, data: Uint8Array): number {
+  if (nativeCrc32) return nativeCrc32(data, crc) >>> 0;
   let c = (crc ^ 0xffffffff) >>> 0;
   for (let i = 0; i < data.length; i++) {
     c = CRC_TABLE[(c ^ data[i]) & 0xff] ^ (c >>> 8);
@@ -66,7 +77,29 @@ interface CentralRecord {
   offset: number;
 }
 
-export function createZipStream(entries: ZipInputEntry[]): Readable {
+function sourceSize(source: ZipBufferSource | ZipFileSource): number {
+  if (source.kind === 'buffer') {
+    return typeof source.data === 'string'
+      ? Buffer.byteLength(source.data, 'utf8')
+      : source.data.byteLength;
+  }
+  return fs.statSync(source.absolutePath).size;
+}
+
+export function createZipStream(
+  entries: ZipInputEntry[],
+  options: { maxBytes?: number } = {}
+): Readable {
+  const limit = options.maxBytes ?? MAX_ZIP_BYTES;
+  let total = 0;
+  for (const entry of entries) {
+    const nameLen = Buffer.byteLength(entry.name, 'utf8');
+    total += 30 + nameLen + 16 + 46 + nameLen;
+    total += sourceSize(entry.source);
+    if (total > limit) {
+      throw new ZipTooLargeError(`zip size exceeds limit of ${limit} bytes`);
+    }
+  }
   const iterable = (async function* () {
     const central: CentralRecord[] = [];
     let offset = 0;

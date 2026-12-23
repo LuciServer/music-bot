@@ -88,16 +88,13 @@ test('buildPlaylistZip packs found tracks, m3u8, dedupes and lists missing', asy
       '#EXTM3U\n' +
         '#EXTINF:185,Artist A - Song One\nArtist A - Song One.m4a\n' +
         '#EXTINF:-1,Artist B - Song Two\nArtist B - Song Two.m4a\n' +
-        '#EXTINF:185,Artist A - Song One\nArtist A - Song One (2).m4a\n'
+        '#EXTINF:185,Artist A - Song One\nArtist A - Song One.m4a\n'
     );
     assert.equal(
       entries.get('Artist A - Song One.m4a')?.toString(),
       'one-bytes'
     );
-    assert.equal(
-      entries.get('Artist A - Song One (2).m4a')?.toString(),
-      'one-bytes'
-    );
+    assert.equal(entries.has('Artist A - Song One (2).m4a'), false);
     assert.equal(
       entries.get('Artist B - Song Two.m4a')?.toString(),
       'two-bytes'
@@ -139,6 +136,43 @@ test('buildPlaylistZip returns no stream when no tracks are on the server', () =
     assert.equal(result.found, 0);
     assert.equal(result.stream, null);
     assert.deepEqual(result.missing, ['No One - Nope Nope']);
+  } finally {
+    if (previous === undefined) delete process.env.MUSIC_DIR;
+    else process.env.MUSIC_DIR = previous;
+  }
+});
+
+test('buildPlaylistZip flattens newlines from metadata into m3u8 lines', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'plzip-newline-'));
+  const previous = process.env.MUSIC_DIR;
+  const filePath = path.join(dir, 'Artist C', 'Artist C - Line Break.m4a');
+  fs.mkdirSync(path.dirname(filePath), { recursive: true });
+  fs.writeFileSync(filePath, 'c-bytes');
+  process.env.MUSIC_DIR = dir;
+  try {
+    const playlist: PlaylistDetail = {
+      id: 'p3',
+      title: 'Line Test',
+      description: '',
+      artwork: '',
+      tracks: [
+        {
+          id: 't1',
+          title: 'Line\nBreak',
+          artist: 'Artist C',
+          artwork: '',
+          url: null,
+          durationMs: 1000,
+        },
+      ],
+    };
+    const result = buildPlaylistZip(playlist);
+    assert.equal(result.found, 1);
+    const entries = parseStoredZip(await collect(result.stream!));
+    assert.equal(
+      entries.get('Line Test.m3u8')?.toString(),
+      '#EXTM3U\n#EXTINF:1,Artist C - Line Break\nArtist C - Line Break.m4a\n'
+    );
   } finally {
     if (previous === undefined) delete process.env.MUSIC_DIR;
     else process.env.MUSIC_DIR = previous;

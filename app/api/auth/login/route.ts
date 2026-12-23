@@ -6,13 +6,10 @@ import {
   recordLoginFailure,
 } from '@/lib/rate-limit';
 
-function clientKey(request: NextRequest, username: string): string {
-  const forwarded = request.headers.get('x-forwarded-for') || '';
-  const ip =
-    forwarded.split(',')[0].trim() ||
-    request.headers.get('x-real-ip') ||
-    'local';
-  return `${ip}:${username.trim().toLowerCase()}`;
+function clientKey(username: string): string {
+  // Key by username only: x-forwarded-for is client-supplied when the app is
+  // reached directly and can be rotated to bypass a per-IP counter.
+  return username.trim().toLowerCase();
 }
 
 export async function POST(request: NextRequest) {
@@ -23,7 +20,7 @@ export async function POST(request: NextRequest) {
     };
     const username = String(body.username || '');
     const password = String(body.password || '');
-    const key = clientKey(request, username);
+    const key = clientKey(username);
     const limit = checkLoginRateLimit(key);
     if (!limit.allowed) {
       return NextResponse.json(

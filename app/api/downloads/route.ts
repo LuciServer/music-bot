@@ -4,13 +4,19 @@ import { getJob } from '@/lib/downloader';
 import { listDownloads, updateDownload } from '@/lib/downloads';
 
 const noStore = { headers: { 'Cache-Control': 'no-store' } };
+const REFRESH_LIMIT = 20;
 
 export async function GET(request: NextRequest) {
   const { user, response } = await authorize(request);
   if (response) return response;
   try {
     const views = await listDownloads(user.id, user.role === 'admin');
-    const stale = views.filter(view => !view.done);
+    // Refresh the least-recently-updated active jobs first so large lists
+    // rotate through the cap instead of starving the oldest rows.
+    const stale = views
+      .filter(view => !view.done)
+      .sort((a, b) => a.updatedAt.localeCompare(b.updatedAt))
+      .slice(0, REFRESH_LIMIT);
     const refreshed = await Promise.all(
       stale.map(async view => {
         try {
