@@ -7,7 +7,7 @@ test.describe('auth hardening', () => {
     page,
   }) => {
     const username = `ratelimit-${Date.now()}`;
-    for (let i = 0; i < 5; i++) {
+    for (let i = 0; i < 20; i++) {
       const res = await page.request.post('/api/auth/login', {
         data: { username, password: 'wrong-password' },
         headers: { 'x-forwarded-for': `10.0.0.${i}` },

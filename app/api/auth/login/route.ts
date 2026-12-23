@@ -23,9 +23,10 @@ function rateLimitKeys(
   const name = username.trim().toLowerCase();
   const ip = clientIp(request);
   if (!ip) {
-    // Without a trusted proxy, x-forwarded-for is spoofable, so rely on the
-    // username cap (lockout risk is documented for direct deployments).
-    return [{ key: `user:${name}`, maxAttempts: 5 }];
+    // Without a trusted proxy there is no spoof-resistant client identity, so
+    // cap by username only. 20 attempts bounds brute force while making a
+    // trivially easy 5-attempt account lockout impossible.
+    return [{ key: `user:${name}`, maxAttempts: 20 }];
   }
   return [
     { key: `client:${ip}:${name}`, maxAttempts: 5 },
