@@ -28,10 +28,10 @@ jobs:
         run: uv sync
 
       - name: Ruff format
-        run: uv run ruff format --check main.py test_main.py
+        run: uv run ruff format --check main.py __tests__/test_main.py
 
       - name: Ruff check
-        run: uv run ruff check main.py test_main.py
+        run: uv run ruff check main.py __tests__/test_main.py
 
       - name: Mypy
         run: uv run mypy
@@ -55,6 +55,9 @@ jobs:
 
       - name: Install dependencies
         run: npm ci
+
+      - name: Test layout
+        run: npm run test:layout
 
       - name: Typecheck
         run: npm run typecheck
@@ -104,6 +107,9 @@ jobs:
 
       - name: Install Playwright Chromium
         run: npx playwright install --with-deps chromium
+
+      - name: Run browser component tests
+        run: npm run test:browser
 
       - name: Run E2E tests
         run: npm run test:e2e

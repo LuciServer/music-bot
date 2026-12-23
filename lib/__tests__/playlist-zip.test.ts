@@ -4,8 +4,8 @@ import path from 'node:path';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { buildPlaylistZip, sanitizeFilenamePart } from './playlist-zip.ts';
-import { parseStoredZip } from './test-zip-helpers.ts';
+import { buildPlaylistZip, sanitizeFilenamePart } from '../playlist-zip.ts';
+import { parseStoredZip } from './zip-helpers.ts';
 import type { PlaylistDetail } from '@/types/music';
 
 async function collect(stream: AsyncIterable<unknown>): Promise<Buffer> {

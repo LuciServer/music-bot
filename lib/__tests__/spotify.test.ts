@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { parseSpotifyPlaylistId, spotifyApiUrl } from './spotify.ts';
+import { parseSpotifyPlaylistId, spotifyApiUrl } from '../spotify.ts';
 
 const ID = '37i9dQZF1DXcBWIGoYBM5M';
 

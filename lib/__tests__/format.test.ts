@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { formatDuration, formatTotal } from './format.ts';
-import { cn } from './utils.ts';
+import { formatDuration, formatTotal } from '../format.ts';
+import { cn } from '../utils.ts';
 
 test('formatDuration formats m:ss and empty values', () => {
   assert.equal(formatDuration(0), '');

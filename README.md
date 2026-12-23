@@ -150,7 +150,9 @@ npm start            # add -H <tailscale-ip> -p 3000 to bind the tailnet
 
 Routes: `/` (Home) catalog search for songs and albums plus Recommended (saved songs) with download
 buttons; `/playlists` saved playlists plus playlist creation; `/playlists/<id>` playlist tracks, add
-songs, and downloads. `npm test` runs the cookie/JWT tests.
+songs, and downloads. `npm test` runs the Node unit tests, `npm run test:browser` runs Vitest
+browser component tests, and `npm run test:e2e` runs Playwright. See
+[CONTRIBUTING.md](CONTRIBUTING.md) for test layout and naming rules.
 
 Note: amp-api playlist mutations (`POST /v1/me/library/playlists`, `.../tracks`) are undocumented
 and may need header tweaks if Apple changes them; library items only show a download button when a

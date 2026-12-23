@@ -5,7 +5,7 @@ import {
   checkLoginRateLimit,
   clearLoginFailures,
   recordLoginFailure,
-} from './rate-limit.ts';
+} from '../rate-limit.ts';
 
 test('login rate limit blocks after repeated failures and clears on success', () => {
   const key = 'test-block:user';

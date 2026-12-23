@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
-import { findTrackFile } from './music-files.ts';
+import { findTrackFile } from '../music-files.ts';
 
 test('findTrackFile matches normalized artist - title files', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'music-files-'));

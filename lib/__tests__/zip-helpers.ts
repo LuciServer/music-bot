@@ -1,4 +1,4 @@
-import { crc32 } from './zip.ts';
+import { crc32 } from '../zip.ts';
 
 /** Parse a STORE-only zip written by lib/zip.ts (used only by tests). */
 export function parseStoredZip(buffer: Buffer): Map<string, Buffer> {

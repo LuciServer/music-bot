@@ -4,13 +4,13 @@ import path from 'node:path';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { parseStoredZip } from './test-zip-helpers.ts';
+import { parseStoredZip } from './zip-helpers.ts';
 import {
   crc32,
   crc32Update,
   createZipStream,
   ZipTooLargeError,
-} from './zip.ts';
+} from '../zip.ts';
 
 async function collect(stream: AsyncIterable<unknown>): Promise<Buffer> {
   const chunks: Buffer[] = [];

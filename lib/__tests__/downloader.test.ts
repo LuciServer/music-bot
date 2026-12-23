@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { getJob, isAppleUrl, notify, startDownload } from './downloader.ts';
+import { getJob, isAppleUrl, notify, startDownload } from '../downloader.ts';
 
 test('notify attaches DOWNLOADER_TOKEN when configured', async () => {
   const calls: { url: string; options?: RequestInit }[] = [];

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { cacheGet, cacheSet, invalidateCache, withCache } from './cache.ts';
+import { cacheGet, cacheSet, invalidateCache, withCache } from '../cache.ts';
 
 test('withCache caches loader result and refresh bypasses it', async () => {
   const key = 'test:hit';

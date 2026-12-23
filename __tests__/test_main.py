@@ -2172,7 +2172,7 @@ def test_install_script_syntax():
     bash = shutil.which("bash")
     if not bash:
         pytest.skip("bash not available")
-    script = Path(__file__).with_name("install.sh")
+    script = Path(__file__).resolve().parent.parent / "install.sh"
     result = subprocess.run(
         [bash, "-n", str(script)], capture_output=True, text=True, check=False
     )
@@ -2199,7 +2199,7 @@ def test_install_script_requires_root():
 
     if os.geteuid() == 0:
         pytest.skip("running as root")
-    script = Path(__file__).with_name("install.sh")
+    script = Path(__file__).resolve().parent.parent / "install.sh"
     result = subprocess.run(
         ["bash", str(script)], capture_output=True, text=True, check=False
     )
@@ -2211,7 +2211,7 @@ def _write_install_test_files(tmp_path, with_env=True, with_tools=True):
     import shutil
     from pathlib import Path
 
-    repo = Path(__file__).parent
+    repo = Path(__file__).resolve().parent.parent
     shutil.copy(repo / "install.sh", tmp_path / "install.sh")
     if with_env:
         (tmp_path / ".env").write_text("MUSIC_DIR=/srv/music\n")
