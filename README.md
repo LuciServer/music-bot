@@ -7,7 +7,8 @@ directly via Slack mentions. It streams live download progress back to Slack!
 
 - **Search**: Interactive Slack Block Kit menu powered by the iTunes API
   (`@MusicBot search Daft Punk`). It includes built-in deduplication for clean results.
-- **Web UI**: Private search-and-download page on your tailnet (`WEB_PORT`, default `27822`).
+- **Download API**: HTTP API on your tailnet (`WEB_PORT`, default `27822`) used by the Next.js app
+  for search and downloads.
 - **Download**: Parses Apple Music URLs and initiates background downloads
   (`@MusicBot download <url>`).
 - **Live Progress**: Replaces the Slack message with an active, real-time downloading progress bar.
@@ -46,17 +47,19 @@ directly via Slack mentions. It streams live download progress back to Slack!
 
 The bot is highly configurable via the `.env` file. Only the Slack tokens are strictly required.
 
-| Variable               | Description                                                                                                | Default       |
-| ---------------------- | ---------------------------------------------------------------------------------------------------------- | ------------- |
-| `SLACK_APP_TOKEN`      | App-Level Token (`xapp-...`) used for Socket Mode.                                                         | **Required**  |
-| `SLACK_BOT_TOKEN`      | Bot User OAuth Token (`xoxb-...`) used to call Slack web APIs.                                             | **Required**  |
-| `LOG_LEVEL`            | Logging verbosity (e.g., `INFO`, `DEBUG`).                                                                 | `INFO`        |
-| `SEARCH_RESULT_LIMIT`  | Max number of items returned in the Slack search dropdown menu.                                            | `10`          |
-| `HIRO_EXECUTABLE_PATH` | Absolute path to the `hiro` binary. Overrides the automatic PATH search.                                   | Auto-detected |
-| `MUSIC_DIR`            | Shared music library root (passed to hiro as `-o`).                                                        | `/srv/music`  |
-| `SLACK_NOTIFY_USER`    | Slack member ID to DM when the amp-api session expires. Requires the bot `im:write` scope.                 | Unset         |
-| `WEB_PORT`             | Port for the web search/download UI.                                                                       | `27822`       |
-| `WEB_HOST`             | Bind address for the web UI. Defaults to the Tailscale IP, then `127.0.0.1`; set `0.0.0.0` for LAN access. | Auto-detected |
+| Variable               | Description                                                                                                             | Default       |
+| ---------------------- | ----------------------------------------------------------------------------------------------------------------------- | ------------- |
+| `SLACK_APP_TOKEN`      | App-Level Token (`xapp-...`) used for Socket Mode.                                                                      | **Required**  |
+| `SLACK_BOT_TOKEN`      | Bot User OAuth Token (`xoxb-...`) used to call Slack web APIs.                                                          | **Required**  |
+| `LOG_LEVEL`            | Logging verbosity (e.g., `INFO`, `DEBUG`).                                                                              | `INFO`        |
+| `SEARCH_RESULT_LIMIT`  | Max number of items returned in the Slack search dropdown menu.                                                         | `10`          |
+| `HIRO_EXECUTABLE_PATH` | Absolute path to the `hiro` binary. Overrides the automatic PATH search.                                                | Auto-detected |
+| `MUSIC_DIR`            | Shared music library root (passed to hiro as `-o`).                                                                     | `/srv/music`  |
+| `SLACK_NOTIFY_USER`    | Slack member ID to DM when the amp-api session expires. Requires the bot `im:write` scope.                              | Unset         |
+| `WEB_PORT`             | Port for the downloader HTTP API.                                                                                       | `27822`       |
+| `WEB_HOST`             | Bind address for the downloader HTTP API. Defaults to the Tailscale IP, then `127.0.0.1`; set `0.0.0.0` for LAN access. | Auto-detected |
+| `DOWNLOADER_TOKEN`     | Optional shared secret for the downloader HTTP API; when set, `/api/*` calls need `Authorization: Bearer <token>`.      | Unset         |
+| `TRUST_PROXY`          | Set to `1` only behind a trusted reverse proxy that overwrites `x-forwarded-for`; enables per-client login rate limits. | `0`           |
 
 To serve multiple Slack apps, add more token pairs with `_2`, `_3`, … suffixes (`SLACK_BOT_TOKEN_2`
 / `SLACK_APP_TOKEN_2`). Each pair gets its own Socket Mode connection; the download queue and
@@ -106,18 +109,20 @@ Tag the bot in any channel it has been invited to:
 - **To download via URL:** `@MusicBot download https://music.apple.com/...`
 - **To search for music:** `@MusicBot search <query>`
 
-### Web UI
+### Downloader API
 
-The same process serves a search-and-download page for your network:
+The Python process exposes a small HTTP API for the Next.js app (no browser UI of its own; `/`
+returns 404):
 
 - On Tailscale: `https://<tailscale-fqdn>:27822` (uses the same `tailscale cert` TLS setup as the
   OAuth server, when available), or `http://127.0.0.1:27822` without Tailscale.
 - Plain LAN without Tailscale: set `WEB_HOST=0.0.0.0` and open `http://<lan-ip>:27822`.
 
-Search songs and albums, or paste any Apple Music link (song, album, or playlist share link), and
-click a result to start a hiro download; the page polls job progress. Apple's public search API has
-no playlist entity, so playlists are added by pasting their link. Downloads share the same
-`MUSIC_DIR` and hiro queue as Slack. Only `https://music.apple.com` URLs are accepted.
+Endpoints: `GET /api/search?q=`, `POST /api/download` (`{url, id?}`), `GET /api/job/<id>`, and
+`POST /api/notify` (Slack DM on Apple session expiry). Only `https://music.apple.com` URLs are
+accepted. Set `DOWNLOADER_TOKEN` to require `Authorization: Bearer <token>` on `/api/*` (the Next
+app sends it when its environment has the same value). Downloads share the same `MUSIC_DIR` and hiro
+queue as Slack.
 
 ### Next.js web app (amp-api)
 
@@ -146,7 +151,9 @@ npm start            # add -H <tailscale-ip> -p 3000 to bind the tailnet
 
 Routes: `/` (Home) catalog search for songs and albums plus Recommended (saved songs) with download
 buttons; `/playlists` saved playlists plus playlist creation; `/playlists/<id>` playlist tracks, add
-songs, and downloads. `npm test` runs the cookie/JWT tests.
+songs, and downloads. `npm test` runs the Node unit tests, `npm run test:browser` runs Vitest
+browser component tests, and `npm run test:e2e` runs Playwright. See
+[CONTRIBUTING.md](CONTRIBUTING.md) for test layout and naming rules.
 
 Note: amp-api playlist mutations (`POST /v1/me/library/playlists`, `.../tracks`) are undocumented
 and may need header tweaks if Apple changes them; library items only show a download button when a
@@ -155,6 +162,11 @@ catalog link/id is available.
 Playlist sharing: admins see a **Share playlist** panel on a playlist page and can grant/revoke
 access for any user (`GET/POST /api/playlists/<id>/access`). Shared users see/open/download that
 playlist (read-only; add/delete remains owner/admin).
+
+Playlist ZIP download: each playlist page has a **Download ZIP** button
+(`GET /api/playlists/<id>/download`) that streams a zip containing the tracks available in
+`MUSIC_DIR`, a `<playlist name>.m3u8` playlist file pointing at them, and `missing.txt` when some
+tracks have not been downloaded yet.
 
 Device download: a **Save** icon next to song download buttons streams the already-downloaded file
 from `MUSIC_DIR` (`/mnt/storage/apple-music`) through authenticated `GET /api/file?title=&artist=`
@@ -182,6 +194,13 @@ created or imported via the web app are tagged with their owner in the `playlist
 members only see/modify/delete their own playlists, while admins see all (untagged Apple playlists
 are admin-only). Passwords use scrypt; sessions are random tokens stored hashed in Mongo with an
 httpOnly cookie. Requires `MONGODB_URI` and `MONGODB_DB` in `.env`.
+
+Login rate limiting: failed logins are throttled per username (20 failures / 15 min by default;
+returns `429` with `Retry-After`). When the Next app runs behind a trusted reverse proxy that
+overwrites `x-forwarded-for` with the real client IP (for example Tailscale Serve, nginx, or Caddy),
+set `TRUST_PROXY=1` to additionally enforce per-client limits (5 failures per client+username, 20
+per client per 15 min). Only enable `TRUST_PROXY` when a proxy sets and overwrites that header —
+clients connecting directly can spoof `x-forwarded-for`.
 
 Downloads tracking: downloads started from the web app are recorded in Mongo `downloads` (`jobId`,
 owner, title/artist/kind, status) and shown at `/downloads` (users see their own, admins see all

@@ -33,6 +33,7 @@ export interface DownloadView {
   message: string;
   outDir: string;
   createdAt: string;
+  updatedAt: string;
 }
 
 function toView(doc: DownloadRecord, ownerUsername?: string): DownloadView {
@@ -54,6 +55,10 @@ function toView(doc: DownloadRecord, ownerUsername?: string): DownloadView {
       doc.createdAt instanceof Date
         ? doc.createdAt.toISOString()
         : String(doc.createdAt || ''),
+    updatedAt:
+      doc.updatedAt instanceof Date
+        ? doc.updatedAt.toISOString()
+        : String(doc.updatedAt || ''),
   };
 }
 
@@ -83,6 +88,11 @@ export async function createDownload(input: {
     createdAt: now,
     updatedAt: now,
   });
+}
+
+export async function deleteDownload(jobId: string): Promise<void> {
+  const db = await getDb();
+  await db.collection('downloads').deleteOne({ jobId });
 }
 
 export async function getDownload(

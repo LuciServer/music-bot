@@ -7,6 +7,7 @@ import { Loader2Icon, Share2Icon, Trash2Icon } from 'lucide-react';
 import AddTrackButton from './add-track-button';
 import ConfirmDialog from '@/components/molecules/confirm-dialog';
 import DownloadButton from '@/components/molecules/download-button';
+import DownloadPlaylistButton from '@/components/molecules/download-playlist-button';
 import PlaylistSharing from './playlist-sharing';
 import SaveToDeviceButton from '@/components/molecules/save-to-device-button';
 import SearchForm from '@/components/molecules/search-form';
@@ -145,32 +146,39 @@ export default function PlaylistView({
               ) : null}
             </div>
           </div>
-          {playlist && canManage ? (
+          {playlist ? (
             <div className='flex items-center gap-2 self-start'>
-              {isAdmin ? (
-                <Button
-                  variant='outline'
-                  size='icon-sm'
-                  type='button'
-                  onClick={() => setShareOpen(true)}
-                  disabled={!canShare}
-                  title={canShare ? 'Share playlist' : 'No users to share with'}
-                  aria-label='Share playlist'
-                >
-                  <Share2Icon className='size-4' />
-                </Button>
+              <DownloadPlaylistButton playlistId={id} title={playlist.title} />
+              {canManage ? (
+                <>
+                  {isAdmin ? (
+                    <Button
+                      variant='outline'
+                      size='icon-sm'
+                      type='button'
+                      onClick={() => setShareOpen(true)}
+                      disabled={!canShare}
+                      title={
+                        canShare ? 'Share playlist' : 'No users to share with'
+                      }
+                      aria-label='Share playlist'
+                    >
+                      <Share2Icon className='size-4' />
+                    </Button>
+                  ) : null}
+                  <Button
+                    variant='destructive'
+                    size='icon-sm'
+                    type='button'
+                    onClick={() => setConfirmOpen(true)}
+                    disabled={deleting || loading}
+                    title='Delete playlist'
+                    aria-label='Delete playlist'
+                  >
+                    <Trash2Icon className='size-4' />
+                  </Button>
+                </>
               ) : null}
-              <Button
-                variant='destructive'
-                size='icon-sm'
-                type='button'
-                onClick={() => setConfirmOpen(true)}
-                disabled={deleting || loading}
-                title='Delete playlist'
-                aria-label='Delete playlist'
-              >
-                <Trash2Icon className='size-4' />
-              </Button>
             </div>
           ) : null}
         </div>

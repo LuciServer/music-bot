@@ -301,6 +301,29 @@ def search_itunes(query, limit=None):
     return results
 
 
+_RESULT_URLS: dict[str, str] = {}
+_RESULT_URLS_LOCK = threading.Lock()
+_RESULT_URLS_MAX = 2000
+
+
+def _remember_result_url(url):
+    """Store a URL under a short token that fits Slack's 75-char value cap."""
+    token = secrets.token_urlsafe(8)
+    with _RESULT_URLS_LOCK:
+        _RESULT_URLS[token] = url
+        while len(_RESULT_URLS) > _RESULT_URLS_MAX:
+            _RESULT_URLS.pop(next(iter(_RESULT_URLS)))
+    return token
+
+
+def _resolve_result_url(value):
+    """Resolve a select option value to its URL (raw URLs kept for old messages)."""
+    if _valid_apple_url(value):
+        return value
+    with _RESULT_URLS_LOCK:
+        return _RESULT_URLS.get(value)
+
+
 def perform_search(query, say):
     try:
         results = search_itunes(query)
@@ -316,13 +339,9 @@ def perform_search(query, say):
             options.append(
                 {
                     "text": {"type": "plain_text", "text": text},
-                    "value": item["url"],
+                    "value": _remember_result_url(item["url"]),
                 }
             )
-
-        if not options:
-            say("Could not find any downloadable links for that query.")
-            return
 
         blocks = [
             {
@@ -355,7 +374,11 @@ def perform_search(query, say):
 def handle_search_selection(ack, body, say, client):
     ack()
 
-    url = body["actions"][0]["selected_option"]["value"]
+    value = body["actions"][0]["selected_option"]["value"]
+    url = _resolve_result_url(value)
+    if not url:
+        say("That search result expired. Run the search command again.")
+        return
     channel_id = body["container"]["channel_id"]
     message_ts = body["container"]["message_ts"]
 
@@ -458,23 +481,27 @@ def _load_installations():
         return {}
 
 
+_INSTALLATIONS_LOCK = threading.Lock()
+
+
 def _save_installation(team_id, record):
-    path = _installations_path()
-    installations = _load_installations()
-    installations[team_id] = record
-    os.makedirs(os.path.dirname(path), exist_ok=True)
-    fd, tmp_path = tempfile.mkstemp(dir=os.path.dirname(path))
-    try:
-        with os.fdopen(fd, "w", encoding="utf-8") as handle:
-            json.dump(installations, handle, indent=2, sort_keys=True)
-        os.chmod(tmp_path, 0o600)
-        os.replace(tmp_path, path)
-    except Exception:
+    with _INSTALLATIONS_LOCK:
+        path = _installations_path()
+        installations = _load_installations()
+        installations[team_id] = record
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        fd, tmp_path = tempfile.mkstemp(dir=os.path.dirname(path))
         try:
-            os.unlink(tmp_path)
-        except OSError:
-            pass
-        raise
+            with os.fdopen(fd, "w", encoding="utf-8") as handle:
+                json.dump(installations, handle, indent=2, sort_keys=True)
+            os.chmod(tmp_path, 0o600)
+            os.replace(tmp_path, path)
+        except Exception:
+            try:
+                os.unlink(tmp_path)
+            except OSError:
+                pass
+            raise
 
 
 def _authorize(context):
@@ -508,8 +535,24 @@ def _build_authorized_app():
 _OAUTH_SCOPES = (
     "chat:write,app_mentions:read,channels:history,groups:history,im:history,im:write"
 )
-_oauth_states: set[str] = set()
+_oauth_states: dict[str, float] = {}
+_OAUTH_STATE_TTL = 600.0
 _oauth_lock = threading.Lock()
+
+
+def _store_oauth_state(state):
+    now = time.time()
+    with _oauth_lock:
+        for key, created in list(_oauth_states.items()):
+            if now - created > _OAUTH_STATE_TTL:
+                del _oauth_states[key]
+        _oauth_states[state] = now
+
+
+def _consume_oauth_state(state):
+    with _oauth_lock:
+        created = _oauth_states.pop(state, None)
+    return created is not None and time.time() - created <= _OAUTH_STATE_TTL
 
 
 def _oauth_config():
@@ -576,8 +619,7 @@ class _OAuthHandler(BaseHTTPRequestHandler):
             return
         client_id, _secret, scopes = config
         state = secrets.token_urlsafe(24)
-        with _oauth_lock:
-            _oauth_states.add(state)
+        _store_oauth_state(state)
         redirect_uri = _redirect_uri(self.headers.get("Host", ""))
         query = urllib.parse.urlencode(
             {
@@ -602,11 +644,7 @@ class _OAuthHandler(BaseHTTPRequestHandler):
             self._send(400, f"Slack OAuth error: {error}", "text/plain; charset=utf-8")
             return
         state = (query.get("state") or [""])[0]
-        with _oauth_lock:
-            valid_state = state in _oauth_states
-            if valid_state:
-                _oauth_states.discard(state)
-        if not valid_state:
+        if not _consume_oauth_state(state):
             self._send(400, "Invalid or expired state", "text/plain; charset=utf-8")
             return
         code = (query.get("code") or [""])[0]
@@ -645,6 +683,8 @@ class _OAuthHandler(BaseHTTPRequestHandler):
 
 _jobs: dict[str, dict] = {}
 _jobs_lock = threading.Lock()
+_JOBS_MAX = 500
+_JOB_TTL_SECONDS = 3600
 
 
 def _valid_apple_url(url):
@@ -658,9 +698,26 @@ def _valid_apple_url(url):
     )
 
 
-def _new_job(url):
-    job_id = secrets.token_urlsafe(8)
+def _new_job(url, job_id=None):
+    job_id = job_id or secrets.token_urlsafe(8)
     with _jobs_lock:
+        if job_id in _jobs:
+            raise ValueError("job id already exists")
+        now = time.time()
+        for old_id, job in list(_jobs.items()):
+            if (
+                job.get("done")
+                and now - float(job.get("created_at") or now) > _JOB_TTL_SECONDS
+            ):
+                _jobs.pop(old_id, None)
+        if len(_jobs) >= _JOBS_MAX:
+            for old_id, job in list(_jobs.items()):
+                if len(_jobs) < _JOBS_MAX:
+                    break
+                if job.get("done"):
+                    _jobs.pop(old_id, None)
+            while len(_jobs) >= _JOBS_MAX:
+                _jobs.pop(next(iter(_jobs)))
         _jobs[job_id] = {
             "id": job_id,
             "url": url,
@@ -670,6 +727,7 @@ def _new_job(url):
             "ok": False,
             "message": "",
             "out_dir": "",
+            "created_at": now,
         }
     return job_id
 
@@ -746,13 +804,19 @@ class _WebHandler(BaseHTTPRequestHandler):
     def log_message(self, fmt, *args):
         logger.info("web: " + fmt % args)
 
-    def _send(self, status, body, content_type, headers=None):
+    def _authorized(self):
+        token = os.environ.get("DOWNLOADER_TOKEN")
+        if not token:
+            return True
+        expected = f"Bearer {token}".encode("utf-8")
+        header = (self.headers.get("Authorization") or "").encode("utf-8", "replace")
+        return secrets.compare_digest(header, expected)
+
+    def _send(self, status, body, content_type):
         data = body.encode("utf-8")
         self.send_response(status)
         self.send_header("Content-Type", content_type)
         self.send_header("Content-Length", str(len(data)))
-        for key, value in (headers or {}).items():
-            self.send_header(key, value)
         self.end_headers()
         self.wfile.write(data)
 
@@ -761,11 +825,15 @@ class _WebHandler(BaseHTTPRequestHandler):
 
     def do_GET(self):
         parsed = urllib.parse.urlparse(self.path)
-        if parsed.path == "/":
-            self._send(200, _render_page("web.html"), "text/html; charset=utf-8")
-        elif parsed.path == "/api/search":
+        if parsed.path == "/api/search":
+            if not self._authorized():
+                self._json(401, {"error": "unauthorized"})
+                return
             self._search(parsed)
         elif parsed.path.startswith("/api/job/"):
+            if not self._authorized():
+                self._json(401, {"error": "unauthorized"})
+                return
             job_id = parsed.path.removeprefix("/api/job/")
             with _jobs_lock:
                 job = _jobs.get(job_id)
@@ -795,6 +863,9 @@ class _WebHandler(BaseHTTPRequestHandler):
         if path not in ("/api/download", "/api/notify"):
             self._send(404, "Not found", "text/plain; charset=utf-8")
             return
+        if not self._authorized():
+            self._json(401, {"error": "unauthorized"})
+            return
         try:
             length = int(self.headers.get("Content-Length") or 0)
             if length <= 0 or length > 8192:
@@ -815,7 +886,20 @@ class _WebHandler(BaseHTTPRequestHandler):
         if not _valid_apple_url(url):
             self._json(400, {"error": "only https://music.apple.com links are allowed"})
             return
-        job_id = _new_job(url)
+        requested_id = body.get("id")
+        job_id = None
+        if requested_id is not None:
+            if not isinstance(requested_id, str) or not re.fullmatch(
+                r"[A-Za-z0-9_-]{8,64}", requested_id
+            ):
+                self._json(400, {"error": "invalid job id"})
+                return
+            job_id = requested_id
+        try:
+            job_id = _new_job(url, job_id)
+        except ValueError as exc:
+            self._json(409, {"error": str(exc)})
+            return
         threading.Thread(
             target=_run_web_download, args=(job_id, url), daemon=True
         ).start()
@@ -866,12 +950,13 @@ class _TLSServer(ThreadingHTTPServer):
         super().process_request_thread(request, client_address)
 
 
-_TLS_LOCK = threading.Lock()
+_TLS_LOCK = threading.RLock()
+_TLS_RENEWALS: dict[tuple[str, str, str], list[ssl.SSLContext]] = {}
 
 
 def _ensure_tailscale_cert(fqdn, cert_file, key_file):
     with _TLS_LOCK:
-        os.makedirs(os.path.dirname(cert_file), exist_ok=True)
+        os.makedirs(os.path.dirname(cert_file) or ".", exist_ok=True)
         result = _tailscale_command(
             "cert", "--cert-file", cert_file, "--key-file", key_file, fqdn
         )
@@ -879,13 +964,34 @@ def _ensure_tailscale_cert(fqdn, cert_file, key_file):
         raise RuntimeError((result.stderr or result.stdout).strip())
 
 
+def _renew_certs_once(fqdn, cert_file, key_file):
+    """Fetch the cert once and reload every SSLContext sharing those files."""
+    key = (fqdn, cert_file, key_file)
+    with _TLS_LOCK:
+        contexts = list(_TLS_RENEWALS.get(key) or [])
+        if not contexts:
+            return False
+        _ensure_tailscale_cert(fqdn, cert_file, key_file)
+        for context in contexts:
+            context.load_cert_chain(certfile=cert_file, keyfile=key_file)
+        return True
+
+
 def _start_cert_renewal(fqdn, cert_file, key_file, context):
+    key = (fqdn, cert_file, key_file)
+    with _TLS_LOCK:
+        contexts = _TLS_RENEWALS.get(key)
+        if contexts is not None:
+            contexts.append(context)
+            return
+        _TLS_RENEWALS[key] = [context]
+
     def renew():
         while True:
             time.sleep(12 * 3600)
             try:
-                _ensure_tailscale_cert(fqdn, cert_file, key_file)
-                context.load_cert_chain(certfile=cert_file, keyfile=key_file)
+                if not _renew_certs_once(fqdn, cert_file, key_file):
+                    return
                 logger.info("TLS certificate renewed")
             except Exception as exc:
                 logger.warning(f"TLS renewal failed: {exc}")
@@ -904,19 +1010,22 @@ def _start_server(handler, port, host, label):
         key_file = os.path.join(tls_dir, f"{fqdn}.key")
     if cert_file and key_file:
         try:
-            if fqdn:
-                try:
-                    _ensure_tailscale_cert(fqdn, cert_file, key_file)
-                except Exception as exc:
-                    logger.warning(f"{label} tailscale cert fetch failed: {exc}")
-            context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
-            context.load_cert_chain(certfile=cert_file, keyfile=key_file)
+            with _TLS_LOCK:
+                if fqdn:
+                    try:
+                        _ensure_tailscale_cert(fqdn, cert_file, key_file)
+                    except Exception as exc:
+                        logger.warning(f"{label} tailscale cert fetch failed: {exc}")
+                context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+                context.load_cert_chain(certfile=cert_file, keyfile=key_file)
             server.tls_context = context
             if fqdn:
                 _start_cert_renewal(fqdn, cert_file, key_file, context)
             logger.info(f"{label} server listening on https://{fqdn or host}:{port}")
         except Exception as exc:
             logger.error(f"{label} TLS setup failed: {exc}")
+            server.server_close()
+            raise
     threading.Thread(target=server.serve_forever, daemon=True).start()
     return server
 
@@ -932,7 +1041,7 @@ def _start_web_server():
     return _start_server(_WebHandler, port, host, "Web")
 
 
-if __name__ == "__main__":
+def _main():
     _start_web_server()
     if _oauth_config():
         app_token = os.environ.get("SLACK_APP_TOKEN")
@@ -976,3 +1085,7 @@ if __name__ == "__main__":
         handler.connect()
     while True:
         time.sleep(1)
+
+
+if __name__ == "__main__":  # pragma: no cover
+    _main()

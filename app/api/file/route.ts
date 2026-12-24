@@ -31,7 +31,15 @@ export async function GET(request: NextRequest) {
       { status: 404 }
     );
   }
-  const stat = fs.statSync(file.absolutePath);
+  let stat: fs.Stats;
+  try {
+    stat = fs.statSync(file.absolutePath);
+  } catch {
+    return NextResponse.json(
+      { error: 'File not found on server (download it first)' },
+      { status: 404 }
+    );
+  }
   const ext = path.extname(file.filename).toLowerCase();
   const asciiName = file.filename
     .replace(/[^\x20-\x7e]/g, '_')

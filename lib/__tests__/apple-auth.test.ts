@@ -8,8 +8,8 @@ import {
   AppleAuthError,
   jwtExpired,
   mediaUserTokenFromCookies,
-} from './apple-auth.ts';
-import { notify } from './downloader.ts';
+} from '../apple-auth.ts';
+import { notify } from '../downloader.ts';
 
 function tmpCookies(contents: string): string {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'music-web-'));

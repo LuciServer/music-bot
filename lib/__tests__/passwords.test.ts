@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { hashPassword, verifyPassword } from './passwords.ts';
+import { hashPassword, verifyPassword } from '../passwords.ts';
 
 test('hashPassword produces a verifiable scrypt hash', async () => {
   const hash = await hashPassword('correct horse battery staple');

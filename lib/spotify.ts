@@ -1,4 +1,8 @@
 const SPOTIFY_ID = /^[A-Za-z0-9]{22}$/;
+
+function spotifyBase(envName: string, fallback: string): string {
+  return (process.env[envName] || fallback).replace(/\/+$/, '');
+}
 const TRACK_LIMIT = 200;
 const EMBED_TRACK_LIMIT = 50;
 
@@ -46,7 +50,11 @@ async function clientCredentialsToken(): Promise<string | null> {
   if (tokenCache && tokenCache.expires > Date.now() + 30_000) {
     return tokenCache.token;
   }
-  const res = await fetch('https://accounts.spotify.com/api/token', {
+  const accounts = spotifyBase(
+    'SPOTIFY_ACCOUNTS_URL',
+    'https://accounts.spotify.com'
+  );
+  const res = await fetch(`${accounts}/api/token`, {
     method: 'POST',
     headers: {
       Authorization:
@@ -86,13 +94,28 @@ function cleanTracks(items: any[]): SpotifyTrack[] {
     .filter((t): t is SpotifyTrack => Boolean(t));
 }
 
+export function spotifyApiUrl(raw: unknown): string | null {
+  if (typeof raw !== 'string' || !raw) return null;
+  try {
+    const url = new URL(raw);
+    const base = new URL(
+      spotifyBase('SPOTIFY_API_URL', 'https://api.spotify.com')
+    );
+    if (url.origin !== base.origin) return null;
+    return url.toString();
+  } catch {
+    return null;
+  }
+}
+
 async function fetchViaApi(
   id: string,
   token: string
 ): Promise<SpotifyPlaylist> {
   const fields =
     'name,description,tracks.total,tracks.items(track(name,type,artists(name))),tracks.next';
-  const first = `https://api.spotify.com/v1/playlists/${id}?limit=100&fields=${encodeURIComponent(fields)}`;
+  const api = spotifyBase('SPOTIFY_API_URL', 'https://api.spotify.com');
+  const first = `${api}/v1/playlists/${id}?limit=100&fields=${encodeURIComponent(fields)}`;
   const res = await fetch(first, {
     headers: { Authorization: `Bearer ${token}` },
     cache: 'no-store',
@@ -102,7 +125,7 @@ async function fetchViaApi(
     throw new Error(data?.error?.message || `Spotify API ${res.status}`);
   }
   const tracks = cleanTracks(data.tracks?.items || []);
-  let next: string | null = data.tracks?.next || null;
+  let next: string | null = spotifyApiUrl(data.tracks?.next);
   while (next && tracks.length < TRACK_LIMIT) {
     const pageRes = await fetch(next, {
       headers: { Authorization: `Bearer ${token}` },
@@ -111,7 +134,7 @@ async function fetchViaApi(
     const page = (await pageRes.json()) as any;
     if (!pageRes.ok) break;
     tracks.push(...cleanTracks(page.items || []));
-    next = page.next || null;
+    next = spotifyApiUrl(page.next);
   }
   return {
     name: data.name || 'Spotify playlist',
@@ -122,7 +145,8 @@ async function fetchViaApi(
 }
 
 async function fetchViaEmbed(id: string): Promise<SpotifyPlaylist> {
-  const res = await fetch(`https://open.spotify.com/embed/playlist/${id}`, {
+  const embed = spotifyBase('SPOTIFY_EMBED_URL', 'https://open.spotify.com');
+  const res = await fetch(`${embed}/embed/playlist/${id}`, {
     headers: { 'user-agent': 'Mozilla/5.0' },
     cache: 'no-store',
   });

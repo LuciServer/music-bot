@@ -3,7 +3,7 @@
 # Ensure the script is run as root
 if [ "$EUID" -ne 0 ]; then
   echo "Please run as root (use sudo)"
-  exit
+  exit 1
 fi
 
 # Get the directory where the script is located

@@ -19,9 +19,13 @@ export function isAppleUrl(value: unknown): value is string {
 }
 
 async function call<T>(pathname: string, options?: RequestInit): Promise<T> {
+  const headers = new Headers(options?.headers);
+  const token = process.env.DOWNLOADER_TOKEN;
+  if (token) headers.set('Authorization', `Bearer ${token}`);
   const res = await fetch(`${DOWNLOADER_URL}${pathname}`, {
     cache: 'no-store',
     ...options,
+    headers,
   });
   const data = (await res.json().catch(() => ({}))) as T & { error?: string };
   if (!res.ok) {
@@ -30,14 +34,14 @@ async function call<T>(pathname: string, options?: RequestInit): Promise<T> {
   return data;
 }
 
-export async function startDownload(url: string): Promise<string> {
+export async function startDownload(url: string, id?: string): Promise<string> {
   if (!isAppleUrl(url)) {
     throw new Error('Only https://music.apple.com links are allowed');
   }
   const data = await call<{ id: string }>('/api/download', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ url }),
+    body: JSON.stringify(id ? { url, id } : { url }),
   });
   return data.id;
 }

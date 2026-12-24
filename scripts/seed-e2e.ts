@@ -1,3 +1,5 @@
+import fs from 'node:fs';
+import path from 'node:path';
 import process from 'node:process';
 
 try {
@@ -115,6 +117,27 @@ await downloads.insertMany([
     updatedAt: new Date('2026-01-02T00:00:00Z'),
   },
 ]);
+
+const appleDir = '/tmp/e2e-apple';
+fs.mkdirSync(appleDir, { recursive: true });
+fs.writeFileSync(
+  path.join(appleDir, 'cookies.txt'),
+  [
+    '# Netscape HTTP Cookie File',
+    '.music.apple.com\tTRUE\t/\tTRUE\t0\tmedia-user-token\te2e-media-token',
+    '',
+  ].join('\n')
+);
+fs.rmSync(path.join(appleDir, 'apple-auth.json'), { force: true });
+
+const musicDir = process.env.MUSIC_DIR || '/tmp/e2e-music';
+fs.rmSync(musicDir, { recursive: true, force: true });
+const trackDir = path.join(musicDir, 'Test Artist', 'Test Album');
+fs.mkdirSync(trackDir, { recursive: true });
+fs.writeFileSync(
+  path.join(trackDir, 'Test Artist - Test Track.m4a'),
+  'e2e-audio-bytes'
+);
 
 console.log(
   `Seeded ${dbName}: admin=${adminUser}, member=${memberUser}, playlists=3, downloads=2`
